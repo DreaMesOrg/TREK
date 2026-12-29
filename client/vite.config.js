@@ -329,6 +329,14 @@ export default defineConfig(({ mode }) => ({
       output: {
         codeSplitting: {
           groups: [
+            // Avoid a separate modulepreload per small icon on the login path.
+            // Leave plugin-only icons in the protected shell.
+            {
+              name: 'vendor-icons',
+              priority: 30,
+              tags: ['$initial'],
+              test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+            },
             {
               name: 'vendor-react',
               priority: 40,

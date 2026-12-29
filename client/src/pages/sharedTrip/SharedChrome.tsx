@@ -71,7 +71,7 @@ export function SharedHero({ trip, stats }: HeroProps) {
   const dates = formatDateRange(trip.start_date, trip.end_date, locale)
   return (
     <section data-testid="shared-hero" className="relative isolate overflow-hidden rounded-[28px] shadow-sm" style={{ background: HERO_GROUND }}>
-      {cover && <img src={cover} alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />}
+      {cover && <img src={cover} fetchPriority="high" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover" />}
       <div aria-hidden className="absolute inset-0 -z-10" style={{ background: HERO_SCRIM }} />
       <div className="flex min-h-[170px] flex-col items-start justify-end gap-2.5 p-5 text-white sm:min-h-[200px] sm:px-8 sm:py-6">
         {dates && (

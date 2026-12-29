@@ -14,7 +14,7 @@ import SaveToCollectionModal from './components/Collections/SaveToCollectionModa
 import MSaveToCollectionSheet from './components/Collections/MSaveToCollectionSheet'
 import { useSaveToCollectionStore } from './store/saveToCollectionStore'
 import BackgroundTasksWidget from './components/BackgroundTasks/BackgroundTasksWidget'
-import MobileShell from './mobile/MobileShell'
+import './mobile/mobile.css'
 import MRouteFallback from './mobile/components/MRouteFallback'
 import ErrorBoundary from './components/shared/ErrorBoundary'
 import { lazyWithRetry } from './utils/lazyWithRetry'
@@ -39,11 +39,18 @@ import NativeImportSheet from './mobile/components/NativeImportSheet'
 import MPushPrompt from './mobile/components/MPushPrompt'
 import NativeWidgetsSync from './components/Layout/NativeWidgetsSync'
 import NativeQuickActionsSync from './components/Layout/NativeQuickActionsSync'
-import { SystemNoticeHost } from './components/SystemNotices/SystemNoticeHost.js'
-import HelpPanel from './components/Help/HelpPanel'
 // Notice action registrations (side-effect imports):
 import './pages/Trips/noticeActions.js'
 import { managedRoutes } from './managed'
+
+// The notice renderer also resolves icons by name. Keep it and the help
+// center off the public path, including the initial session check at /.
+const SystemNoticeHost = lazyWithRetry(() => import('./components/SystemNotices/SystemNoticeHost.js')
+  .then(({ SystemNoticeHost }) => ({ default: SystemNoticeHost })))
+const HelpPanel = lazyWithRetry(() => import('./components/Help/HelpPanel'))
+// Only protected routes need the navigation and its full plugin icon catalog.
+// Keep the mobile styles eager for the route fallback and public screens.
+const MobileShell = lazyWithRetry(() => import('./mobile/MobileShell'))
 
 // Every page below loads on demand. The entry chunk used to carry all twenty of
 // them eagerly, so opening /dashboard also paid for the planner, the journal, the
@@ -438,8 +445,16 @@ export default function App() {
 
   return (
     <TranslationProvider>
-      {!hideAuthedWidgets && <ErrorBoundary boundaryId="widget:system-notice" fallback={null}><SystemNoticeHost /></ErrorBoundary>}
-      {!hideAuthedWidgets && <ErrorBoundary boundaryId="widget:help-panel" fallback={null}><HelpPanel /></ErrorBoundary>}
+      {!hideAuthedWidgets && isAuthenticated && (
+        <ErrorBoundary boundaryId="widget:system-notice" fallback={null}>
+          <Suspense fallback={null}><SystemNoticeHost /></Suspense>
+        </ErrorBoundary>
+      )}
+      {!hideAuthedWidgets && isAuthenticated && (
+        <ErrorBoundary boundaryId="widget:help-panel" fallback={null}>
+          <Suspense fallback={null}><HelpPanel /></Suspense>
+        </ErrorBoundary>
+      )}
       <ErrorBoundary boundaryId="widget:toast" fallback={null}><ToastContainer /></ErrorBoundary>
       {!hideAuthedWidgets && <ErrorBoundary boundaryId="widget:background-tasks" fallback={null}><BackgroundTasksWidget /></ErrorBoundary>}
       {!hideAuthedWidgets && (isPhone ? <MSaveToCollectionSheet /> : <SaveToCollectionModal />)}

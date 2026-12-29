@@ -20,6 +20,21 @@ import LoginWorld from './login/LoginWorld';
 import NativeServerLink from './login/NativeServerLink';
 import PasswordChecklist from '../components/shared/PasswordChecklist';
 
+// CSS alone would leave the hidden canvas drawing routes on every frame.
+const PANEL_QUERY = '(min-width: 1024px)';
+
+function DesktopWorld() {
+  const [visible, setVisible] = React.useState(() => window.matchMedia(PANEL_QUERY).matches);
+  React.useEffect(() => {
+    const panel = window.matchMedia(PANEL_QUERY);
+    const update = () => setVisible(panel.matches);
+    update();
+    panel.addEventListener('change', update);
+    return () => panel.removeEventListener('change', update);
+  }, []);
+  return visible ? <LoginWorld /> : null;
+}
+
 /** Fixed so the sky does not reshuffle on every render. */
 const STARFIELD = [
   { top: 6, left: 12, size: 1, opacity: 0.3, delay: 0 },
@@ -113,6 +128,8 @@ export default function LoginPage(): React.ReactElement {
     boxSizing: 'border-box',
     transition: 'border-color 0.15s',
   };
+
+  const languageLabel = SUPPORTED_LANGUAGES.find((l) => l.value === language)?.label ?? language.toUpperCase();
 
   if (showTakeoff) {
     return (
@@ -227,7 +244,7 @@ export default function LoginPage(): React.ReactElement {
   }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', fontFamily: 'var(--font-system)', position: 'relative' }}>
+    <main style={{ minHeight: '100vh', display: 'flex', fontFamily: 'var(--font-system)', position: 'relative' }}>
       {/* Language dropdown, below the status bar in the app and under a notch, not behind them */}
       <div className="absolute end-4 top-[calc(env(safe-area-inset-top,0px)+16px)] z-10">
         <button type="button"
@@ -237,7 +254,7 @@ export default function LoginPage(): React.ReactElement {
           }}
           aria-haspopup="listbox"
           aria-expanded={langDropdownOpen}
-          aria-label="Change language"
+          aria-label={`${languageLabel} — Change language`}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -261,7 +278,7 @@ export default function LoginPage(): React.ReactElement {
           }
         >
           <Globe size={14} />
-          {SUPPORTED_LANGUAGES.find((l) => l.value === language)?.label ?? language.toUpperCase()}
+          {languageLabel}
           <ChevronDown
             size={12}
             style={{ transition: 'transform 0.15s', transform: langDropdownOpen ? 'rotate(180deg)' : 'none' }}
@@ -344,7 +361,7 @@ export default function LoginPage(): React.ReactElement {
         }}
         className="lg-panel"
       >
-        <style>{`@media(min-width:1024px){.lg-panel{display:flex!important}}`}</style>
+        <style>{`@media${PANEL_QUERY}{.lg-panel{display:flex!important}}`}</style>
 
         {/* Aurora — three drifting colour fields. They are the whole background:
             deep indigo, a cold cyan and a warm violet, blurred past recognition so
@@ -377,7 +394,7 @@ export default function LoginPage(): React.ReactElement {
         {/* Coastlines as a dot map, with routes lighting up between cities across
             it. The geometry is TREK's own Atlas bundle, baked in at build time
             because this screen is unauthenticated. */}
-        <LoginWorld />
+        <DesktopWorld />
 
         {/* No max-width: the tagline stays on one line, so the block is allowed to
             use the whole panel rather than wrapping inside it. */}
@@ -388,6 +405,7 @@ export default function LoginPage(): React.ReactElement {
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
             <img
               src="/logo-light.svg"
+              loading="lazy"
               alt="TREK"
               style={{
                 height: 'clamp(58px, 5.2vw, 84px)',
@@ -396,7 +414,7 @@ export default function LoginPage(): React.ReactElement {
             />
           </div>
 
-          <h2
+          <p
             style={{
               margin: 0,
               // Scales with the panel so it stays on one line in every language.
@@ -412,7 +430,7 @@ export default function LoginPage(): React.ReactElement {
             }}
           >
             {t('login.tagline')}
-          </h2>
+          </p>
           <p
             style={{
               margin: '10px 0 0',
@@ -447,13 +465,13 @@ export default function LoginPage(): React.ReactElement {
             style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, marginBottom: 36 }}
             className="mobile-logo"
           >
-            <style>{`@media(min-width:1024px){.mobile-logo{display:none!important}}`}</style>
-            <img src="/logo-dark.svg" alt="TREK" style={{ height: 48 }} />
+            <style>{`@media${PANEL_QUERY}{.mobile-logo{display:none!important}}`}</style>
+            <img src="/logo-dark.svg" alt="TREK" width="126" height="48" fetchPriority="high" />
             <p
               style={{
                 margin: 0,
                 fontSize: 'calc(16px * var(--fs-scale-subtitle, 1))',
-                color: '#9ca3af',
+                color: '#596273',
                 fontFamily: "'MuseoModerno', sans-serif",
                 textTransform: 'lowercase',
                 whiteSpace: 'nowrap',
@@ -498,12 +516,12 @@ export default function LoginPage(): React.ReactElement {
             ) : configWait ? (
               // Which sign-in this instance offers is not known yet: no form it
               // might not accept, only that something is on its way.
-              <div role="status" aria-label={t('common.loading')} style={{ display: 'flex', justifyContent: 'center', padding: '40px 0' }}>
-                <Loader2 size={24} className="animate-spin" style={{ color: '#9ca3af' }} aria-hidden="true" />
+              <div role="status" aria-label={t('common.loading')} style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: 'min(390px, 50vh)' }}>
+                <Loader2 size={24} className="animate-spin" style={{ color: '#596273' }} aria-hidden="true" />
               </div>
             ) : oidcOnly ? (
               <>
-                <h2
+                <h1
                   style={{
                     margin: '0 0 4px',
                     fontSize: 'calc(22px * var(--fs-scale-title, 1))',
@@ -512,8 +530,8 @@ export default function LoginPage(): React.ReactElement {
                   }}
                 >
                   {t('login.title')}
-                </h2>
-                <p style={{ margin: '0 0 24px', fontSize: 'calc(13.5px * var(--fs-scale-body, 1))', color: '#9ca3af' }}>
+                </h1>
+                <p style={{ margin: '0 0 24px', fontSize: 'calc(13.5px * var(--fs-scale-body, 1))', color: '#596273' }}>
                   {noRedirect ? t('login.oidcLoggedOut') : t('login.oidcOnly')}
                 </p>
                 {error && (
@@ -568,7 +586,7 @@ export default function LoginPage(): React.ReactElement {
               </>
             ) : (
               <>
-                <h2
+                <h1
                   style={{
                     margin: '0 0 4px',
                     fontSize: 'calc(22px * var(--fs-scale-title, 1))',
@@ -585,8 +603,8 @@ export default function LoginPage(): React.ReactElement {
                           ? t('login.createAdmin')
                           : t('login.createAccount')
                         : t('login.title')}
-                </h2>
-                <p style={{ margin: '0 0 28px', fontSize: 'calc(13.5px * var(--fs-scale-body, 1))', color: '#9ca3af' }}>
+                </h1>
+                <p style={{ margin: '0 0 28px', fontSize: 'calc(13.5px * var(--fs-scale-body, 1))', color: '#596273' }}>
                   {passwordChangeStep
                     ? t('login.setNewPasswordHint')
                     : mode === 'login' && mfaStep
@@ -660,6 +678,7 @@ export default function LoginPage(): React.ReactElement {
                       </div>
                       <div>
                         <label
+                          htmlFor="login-new-password"
                           style={{
                             display: 'block',
                             fontSize: 'calc(12.5px * var(--fs-scale-body, 1))',
@@ -683,6 +702,8 @@ export default function LoginPage(): React.ReactElement {
                             }}
                           />
                           <input
+                            id="login-new-password"
+                            autoComplete="new-password"
                             type="password"
                             value={newPassword}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNewPassword(e.target.value)}
@@ -699,6 +720,7 @@ export default function LoginPage(): React.ReactElement {
                       </div>
                       <div>
                         <label
+                          htmlFor="login-confirm-password"
                           style={{
                             display: 'block',
                             fontSize: 'calc(12.5px * var(--fs-scale-body, 1))',
@@ -722,6 +744,8 @@ export default function LoginPage(): React.ReactElement {
                             }}
                           />
                           <input
+                            id="login-confirm-password"
+                            autoComplete="new-password"
                             type="password"
                             value={confirmPassword}
                             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setConfirmPassword(e.target.value)}
@@ -741,6 +765,7 @@ export default function LoginPage(): React.ReactElement {
                   {mode === 'login' && mfaStep && !passwordChangeStep && (
                     <div>
                       <label
+                        htmlFor="login-mfa-code"
                         style={{
                           display: 'block',
                           fontSize: 'calc(12.5px * var(--fs-scale-body, 1))',
@@ -764,6 +789,7 @@ export default function LoginPage(): React.ReactElement {
                           }}
                         />
                         <input
+                          id="login-mfa-code"
                           type="text"
                           inputMode="text"
                           autoComplete="one-time-code"
@@ -779,7 +805,7 @@ export default function LoginPage(): React.ReactElement {
                           onBlur={(e: React.FocusEvent<HTMLInputElement>) => (e.target.style.borderColor = '#e5e7eb')}
                         />
                       </div>
-                      <p style={{ fontSize: 'calc(12px * var(--fs-scale-body, 1))', color: '#9ca3af', marginTop: 8 }}>
+                      <p style={{ fontSize: 'calc(12px * var(--fs-scale-body, 1))', color: '#596273', marginTop: 8 }}>
                         {t('login.mfaHint')}
                       </p>
                       <button
@@ -810,6 +836,7 @@ export default function LoginPage(): React.ReactElement {
                   {mode === 'register' && !passwordChangeStep && (
                     <div>
                       <label
+                        htmlFor="login-username"
                         style={{
                           display: 'block',
                           fontSize: 'calc(12.5px * var(--fs-scale-body, 1))',
@@ -833,6 +860,8 @@ export default function LoginPage(): React.ReactElement {
                           }}
                         />
                         <input
+                          id="login-username"
+                          autoComplete="username"
                           type="text"
                           value={username}
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) => setUsername(e.target.value)}
@@ -850,6 +879,7 @@ export default function LoginPage(): React.ReactElement {
                   {!(mode === 'login' && mfaStep) && !passwordChangeStep && (
                     <div>
                       <label
+                        htmlFor="login-email"
                         style={{
                           display: 'block',
                           fontSize: 'calc(12.5px * var(--fs-scale-body, 1))',
@@ -873,6 +903,8 @@ export default function LoginPage(): React.ReactElement {
                           }}
                         />
                         <input
+                          id="login-email"
+                          autoComplete={mode === 'register' ? 'email' : 'username'}
                           type="email"
                           value={email}
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) => setEmail(e.target.value)}
@@ -890,6 +922,7 @@ export default function LoginPage(): React.ReactElement {
                   {!(mode === 'login' && mfaStep) && !passwordChangeStep && (
                     <div>
                       <label
+                        htmlFor="login-password"
                         style={{
                           display: 'block',
                           fontSize: 'calc(12.5px * var(--fs-scale-body, 1))',
@@ -913,6 +946,8 @@ export default function LoginPage(): React.ReactElement {
                           }}
                         />
                         <input
+                          id="login-password"
+                          autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
                           type={showPassword ? 'text' : 'password'}
                           value={password}
                           onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPassword(e.target.value)}
@@ -924,6 +959,8 @@ export default function LoginPage(): React.ReactElement {
                         />
                         <button
                           type="button"
+                          aria-label="Show password"
+                          aria-pressed={showPassword}
                           onClick={() => setShowPassword((v) => !v)}
                           style={{
                             position: 'absolute',
@@ -934,16 +971,16 @@ export default function LoginPage(): React.ReactElement {
                             border: 'none',
                             cursor: 'pointer',
                             padding: 2,
-                            color: '#9ca3af',
-                            width: 22,
-                            height: 22,
+                            color: '#596273',
+                            width: 32,
+                            height: 32,
                           }}
                         >
                           <Eye
                             size={16}
                             style={{
                               position: 'absolute',
-                              inset: 3,
+                              inset: 8,
                               opacity: showPassword ? 0 : 1,
                               transform: showPassword ? 'scale(0.7) rotate(-20deg)' : 'scale(1) rotate(0)',
                               transition:
@@ -954,7 +991,7 @@ export default function LoginPage(): React.ReactElement {
                             size={16}
                             style={{
                               position: 'absolute',
-                              inset: 3,
+                              inset: 8,
                               opacity: showPassword ? 1 : 0,
                               transform: showPassword ? 'scale(1) rotate(0)' : 'scale(0.7) rotate(20deg)',
                               transition:
@@ -1097,7 +1134,7 @@ export default function LoginPage(): React.ReactElement {
                       textAlign: 'center',
                       marginTop: 16,
                       fontSize: 'calc(13px * var(--fs-scale-body, 1))',
-                      color: '#9ca3af',
+                      color: '#596273',
                     }}
                   >
                     {mode === 'login' ? t('login.noAccount') + ' ' : t('login.hasAccount') + ' '}
@@ -1132,7 +1169,7 @@ export default function LoginPage(): React.ReactElement {
             <>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
                 <div style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
-                <span style={{ fontSize: 'calc(12px * var(--fs-scale-body, 1))', color: '#9ca3af' }}>
+                <span style={{ fontSize: 'calc(12px * var(--fs-scale-body, 1))', color: '#596273' }}>
                   {t('common.or')}
                 </span>
                 <div style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
@@ -1188,7 +1225,7 @@ export default function LoginPage(): React.ReactElement {
               {!oidcButtonShown && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
                   <div style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
-                  <span style={{ fontSize: 'calc(12px * var(--fs-scale-body, 1))', color: '#9ca3af' }}>
+                  <span style={{ fontSize: 'calc(12px * var(--fs-scale-body, 1))', color: '#596273' }}>
                     {t('common.or')}
                   </span>
                   <div style={{ flex: 1, height: 1, background: '#e5e7eb' }} />
@@ -1334,6 +1371,6 @@ export default function LoginPage(): React.ReactElement {
         }
 
       `}</style>
-    </div>
+    </main>
   );
 }
