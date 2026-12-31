@@ -6,6 +6,7 @@ import { isUpdateConflict } from '../common/conflictResult';
 import { contentDisposition } from '../common/content-disposition';
 import { isDemoWriteBlocked, DEMO_WRITE_ERROR } from '../common/demo-write';
 import { PLACE_IMAGE_FILE_FILTER } from '../common/place-image-upload';
+import { SpoolCleanupInterceptor } from '../common/spool-cleanup.interceptor';
 import { RequirePermission, TripAccessGuard } from '../permissions/trip-access.guard';
 import { isDirectionsUrl, isGoogleListDataUrl } from '../place-import/place-import.service';
 import { StorageService } from '../storage/storage.service';
@@ -426,7 +427,7 @@ export class PlacesController {
 
   @Post(':id/image')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('image', { fileFilter: PLACE_IMAGE_FILE_FILTER }))
+  @UseInterceptors(FileInterceptor('image', { fileFilter: PLACE_IMAGE_FILE_FILTER }), SpoolCleanupInterceptor)
   @TrackPlaceOrigins('upload')
   async uploadImage(
     @CurrentUser() user: User,
@@ -452,6 +453,8 @@ export class PlacesController {
     // update path reclaims any previously uploaded file it replaces.
     const result = await this.places.update(tripId, id, { image_url: placeImageUrl(file.filename) } as never);
     if (!result || isUpdateConflict(result)) {
+      // No row names the stored file, so nothing would ever clean it up.
+      await this.storage.delete('places', file.filename).catch(() => undefined);
       throw new HttpException({ error: 'Place not found' }, 404);
     }
     const place = result;

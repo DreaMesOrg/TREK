@@ -8,6 +8,7 @@ import { JwtAuthGuard } from '../auth-core/jwt-auth.guard';
 import { CalendarService } from '../calendar/calendar.service';
 import { contentDisposition } from '../common/content-disposition';
 import { isDemoWriteBlocked, DEMO_WRITE_ERROR } from '../common/demo-write';
+import { SpoolCleanupInterceptor } from '../common/spool-cleanup.interceptor';
 import { StorageReleaseService } from '../storage/storage-release.service';
 import { StorageService } from '../storage/storage.service';
 import { TripReadModelService } from '../trip-read-model/trip-read-model.service';
@@ -234,7 +235,8 @@ export class TripsController {
   }
 
   @Post(':id/cover')
-  @UseInterceptors(FileInterceptor('cover'))
+  // A refused upload has already been spooled; the interceptor drops it again.
+  @UseInterceptors(FileInterceptor('cover'), SpoolCleanupInterceptor)
   async cover(
     @CurrentUser() user: User,
     @Param('id') id: string,
