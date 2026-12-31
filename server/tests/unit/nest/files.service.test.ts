@@ -175,6 +175,13 @@ function seedTrip() {
   return { user, trip };
 }
 
+/** The stored row an update starts from. */
+async function fileRow(id: number, tripId: number) {
+  const row = await svc.getFileById(id, tripId);
+  if (!row) throw new Error(`file ${id} is not on trip ${tripId}`);
+  return row;
+}
+
 async function makeFile(
   tripId: number,
   userId: number,
@@ -405,7 +412,7 @@ describe('budget receipts', () => {
 
     // The answer and the file:updated event replace the row in every open tab.
     const links = { linked_budget_item_ids: [item], linked_place_ids: [place.id] };
-    const row = (await svc.getFileById(file.id, trip.id))!;
+    const row = await fileRow(file.id, trip.id);
     expect(await svc.updateFile(file.id, row, { description: 'Bill' })).toMatchObject(links);
     expect(await svc.toggleStarred(file.id, 0)).toMatchObject(links);
     await svc.softDeleteFile(file.id);
@@ -420,7 +427,7 @@ describe('budget receipts', () => {
     // One row for both, which is what saving the expense writes for a file already on a place.
     await insertRow(orm, FileLinks, { file: file.id, place: place.id, budgetItem: item });
 
-    const row = (await svc.getFileById(file.id, trip.id))!;
+    const row = await fileRow(file.id, trip.id);
     const updated = await svc.updateFile(file.id, row, { budget_item_id: null });
     expect(updated).toMatchObject({ linked_budget_item_ids: [], linked_place_ids: [place.id] });
   });

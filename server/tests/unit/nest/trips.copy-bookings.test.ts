@@ -63,7 +63,7 @@ describe('copy: bookings', () => {
       { role: 'from', sequence: 0, name: 'Frankfurt', code: 'FRA', lat: 50.03, lng: 8.57, timezone: 'Europe/Berlin' },
       { role: 'to', sequence: 1, name: 'Tokyo', code: 'HND', lat: 35.55, lng: 139.78, timezone: 'Asia/Tokyo' },
     ].map((a, i) => ({ ...a, local_date: `2025-07-0${i + 1}`, local_time: `1${i}:30` }));
-    for (const airport of airports) await insertRow(orm(), ReservationEndpoints, { reservation: flight, ...airport });
+    await Promise.all(airports.map((a) => insertRow(orm(), ReservationEndpoints, { reservation: flight, ...a })));
     await insertRow(orm(), ReservationDayPositions, { reservation: flight, day: first.id, position: 2.5 });
 
     const copyId = await svc.copy(trip.id, user.id, 'Again');

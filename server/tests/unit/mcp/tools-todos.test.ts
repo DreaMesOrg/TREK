@@ -197,7 +197,7 @@ describe('Tool: update_todo', () => {
     await withHarness(user.id, async (h) => {
       const update = (args: Record<string, unknown>) =>
         h.client.callTool({ name: 'update_todo', arguments: { tripId: trip.id, itemId: item.id, ...args } });
-      expect((parseToolResult(await update({ category: null })) as any).item.category).toBeNull();
+      expect(parseToolResult(await update({ category: null }))).toMatchObject({ item: { category: null } });
       expect((await update({ assigned_user_id: stranger.id })).isError).toBe(true);
     });
   });

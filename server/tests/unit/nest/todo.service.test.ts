@@ -408,14 +408,14 @@ describe('TodoItemsRepository / TodoCategoryAssigneesRepository — parity', () 
     const { user: owner } = createUser(testDb);
     const { user: gone } = createUser(testDb);
     const trip = createTrip(testDb, owner.id);
-    const item = (await svc.createItem(trip.id, { name: 'Tickets', assigned_user_id: owner.id })) as any;
+    const item = (await svc.createItem(trip.id, { name: 'Tickets', assigned_user_id: owner.id })) as { id: number };
     await updateRows(await sharedTestOrm(testDb), TodoItems, { id: item.id }, { assignedUser: gone.id });
 
     // The edit form sends the whole task back, the assignee it was opened with included.
-    const saved = (await svc.updateItem(trip.id, item.id, { name: 'Train tickets', assigned_user_id: gone.id }, [
+    const saved = await svc.updateItem(trip.id, item.id, { name: 'Train tickets', assigned_user_id: gone.id }, [
       'name',
       'assigned_user_id',
-    ])) as any;
+    ]);
     expect(saved).toMatchObject({ name: 'Train tickets', assigned_user_id: gone.id });
   });
 

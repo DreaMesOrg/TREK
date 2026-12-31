@@ -1437,10 +1437,10 @@ describe('packing item object-level authorization', () => {
 
   it('PACK-SVC-107: a pledge is dropped by whoever made it or by the owner, by nobody else', async () => {
     const { owner, trip, common, intruder, friend } = await restrictedTrip();
-    const contributors = async () =>
-      (((await svc.listItems(trip.id, owner.id)) as any[]).find((i) => i.id === common.id).contributors as any[]).map(
-        (c) => c.user_id,
-      );
+    const contributors = async () => {
+      const items = (await svc.listItems(trip.id, owner.id)) as { id: number; contributors: { user_id: number }[] }[];
+      return items.find((i) => i.id === common.id)?.contributors.map((c) => c.user_id);
+    };
     await svc.addContributor(trip.id, common.id, friend.id);
 
     await expect(svc.removeContributor(trip.id, common.id, friend.id, intruder.id)).rejects.toMatchObject({
@@ -1464,13 +1464,13 @@ describe('packing item object-level authorization', () => {
     expect(await itemRow(common.id)).toMatchObject({ is_private: 0, name: 'Tent' });
 
     // Repeating the tier it already has is no change, so a whole-row save still goes through.
-    expect(((await setPrivate(shared.id, true, friend.id)) as any).name).toBe('Renamed');
-    expect(((await setPrivate(common.id, true, owner.id)) as any).is_private).toBe(1);
+    expect(await setPrivate(shared.id, true, friend.id)).toMatchObject({ name: 'Renamed' });
+    expect(await setPrivate(common.id, true, owner.id)).toMatchObject({ is_private: 1 });
   });
 
   it('PACK-SVC-109: a deleted Shared item still names its recipients, who have to hear it is gone', async () => {
     const { owner, trip, shared, friend } = await restrictedTrip();
-    const deleted = (await svc.deleteItem(trip.id, shared.id, owner.id)) as any;
+    const deleted = await svc.deleteItem(trip.id, shared.id, owner.id);
     expect(svc.viewersOf(deleted)).toEqual([owner.id, friend.id]);
   });
 

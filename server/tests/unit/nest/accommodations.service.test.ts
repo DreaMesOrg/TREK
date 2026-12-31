@@ -15,7 +15,7 @@ import { RoadtripVias } from '../../../src/db/entities/RoadtripVias.entity';
 import { AccommodationsDomainModule } from '../../../src/nest/accommodations/accommodations-domain.module';
 import { AccommodationsController } from '../../../src/nest/accommodations/accommodations.controller';
 import { AccommodationsModule } from '../../../src/nest/accommodations/accommodations.module';
-import { AccommodationsService } from '../../../src/nest/accommodations/accommodations.service';
+import { AccommodationsService, type DayAccommodation } from '../../../src/nest/accommodations/accommodations.service';
 import { legacyBoundIntegerText } from '../../../src/nest/common/row-id';
 import { PermissionsService } from '../../../src/nest/permissions/permissions.service';
 import { makeAccommodationsService } from '../../helpers/accommodations-service';
@@ -413,22 +413,23 @@ describe('updateAccommodation', () => {
   it('ACC-007b — a time cleared on the stay goes from the linked booking too, the others stay', async () => {
     const { user } = createUser(testDb);
     const trip = createTrip(testDb, user.id);
-    const day = createDay(testDb, trip.id) as any;
-    const place = createPlace(testDb, trip.id, { name: 'Hotel' }) as any;
-    const { accommodation: accom } = (await svc.createAccommodation(trip.id, {
+    const day = createDay(testDb, trip.id);
+    const place = createPlace(testDb, trip.id, { name: 'Hotel' });
+    const { accommodation } = await svc.createAccommodation(trip.id, {
       place_id: place.id,
       start_day_id: day.id,
       end_day_id: day.id,
       check_in: '15:00',
       check_in_end: '20:00',
       check_out: '11:00',
-    })) as any;
+    });
+    const stayId = Number(accommodation?.id);
 
     // Left on the booking, 20:00 kept showing there and the booking's next save wrote it back.
-    const existing = (await svc.getAccommodation(accom.id, trip.id))!;
-    await svc.updateAccommodation(accom.id, existing as any, { check_in_end: '' });
+    const existing = await svc.getAccommodation(stayId, trip.id);
+    await svc.updateAccommodation(stayId, existing as DayAccommodation, { check_in_end: '' });
 
-    expect(JSON.parse((await linkedReservation(accom.id))!.metadata)).toEqual({
+    expect(JSON.parse((await linkedReservation(stayId))?.metadata ?? '{}')).toEqual({
       check_in_time: '15:00',
       check_out_time: '11:00',
     });

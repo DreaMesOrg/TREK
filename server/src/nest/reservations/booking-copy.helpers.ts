@@ -21,13 +21,19 @@ export async function copyBookingRoutes(
   positions: ReservationDayPositionsRepository,
   { source, copy, bookings, days }: BookingCopy,
 ): Promise<void> {
-  for (const { id: _id, created_at: _created, ...endpoint } of await endpoints.listForTrip(source)) {
-    const reservation_id = bookings.get(endpoint.reservation_id);
-    if (reservation_id) await endpoints.insertEndpoint({ ...endpoint, reservation_id });
-  }
-  for (const slot of await positions.listForTrip(source)) {
-    const bookingId = bookings.get(slot.reservation_id);
-    const dayId = days.get(slot.day_id);
-    if (bookingId && dayId) await positions.upsertScoped(copy, bookingId, dayId, slot.position);
-  }
+  const stops = await endpoints.listForTrip(source);
+  await Promise.all(
+    stops.map(async ({ id: _id, created_at: _created, ...endpoint }) => {
+      const reservation_id = bookings.get(endpoint.reservation_id);
+      if (reservation_id) await endpoints.insertEndpoint({ ...endpoint, reservation_id });
+    }),
+  );
+  const slots = await positions.listForTrip(source);
+  await Promise.all(
+    slots.map(async (slot) => {
+      const bookingId = bookings.get(slot.reservation_id);
+      const dayId = days.get(slot.day_id);
+      if (bookingId && dayId) await positions.upsertScoped(copy, bookingId, dayId, slot.position);
+    }),
+  );
 }

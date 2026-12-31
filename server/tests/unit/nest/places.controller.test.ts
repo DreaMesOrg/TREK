@@ -985,16 +985,18 @@ describe('PlacesController (parity with the legacy /api/trips/:tripId/places rou
       ).toEqual({ status: 400, body: { error: 'No image uploaded' } });
     });
 
-    it('404 when the place is missing (service returns null)', async () => {
+    it('404 when the place is missing (service returns null), and the stored image goes', async () => {
+      const storage = { put: vi.fn().mockResolvedValue(undefined), delete: vi.fn().mockResolvedValue(undefined) };
       expect(
         await thrownAsync(() =>
           new PlacesController(
             svc({ update: vi.fn().mockReturnValue(null) } as Partial<PlacesService>),
             new RuntimeEnvService(),
-            storageStub,
+            storage as unknown as StorageService,
           ).uploadImage(user, '5', '9', file),
         ),
       ).toEqual({ status: 404, body: { error: 'Place not found' } });
+      expect(storage.delete).toHaveBeenCalledWith('places', file.filename);
     });
 
     it('stores the uploaded file as image_url, broadcasts + fires the update hook', async () => {

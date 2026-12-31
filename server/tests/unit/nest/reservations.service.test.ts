@@ -92,6 +92,13 @@ beforeEach(async () => {
 });
 afterAll(() => testDb.close());
 
+/** The stored booking an update starts from. */
+async function bookingRow(id: number, tripId: number) {
+  const row = await svc.getReservation(String(id), String(tripId));
+  if (!row) throw new Error(`booking ${id} is not on trip ${tripId}`);
+  return row;
+}
+
 /** Owner + trip helper for the common single-user cases. */
 function ownerTrip(overrides: Parameters<typeof createTrip>[2] = {}) {
   const { user } = createUser(testDb);
@@ -822,7 +829,7 @@ describe('ReservationsService (DI-native, real SQL)', () => {
     it('RESV-TX-009: a price added on an edit keeps the currency it was quoted in, at a rate frozen now (#2525)', async () => {
       const { trip } = ownerTrip();
       const res = createReservation(testDb, trip.id, { title: 'Hotel', type: 'other' });
-      const current = (await svc.getReservation(String(res.id), String(trip.id)))!;
+      const current = await bookingRow(res.id, trip.id);
       budget.freezeForeignRate.mockImplementation(async (_tripId: unknown, data: { exchange_rate?: number }) => { data.exchange_rate = 1.17; });
       budget.linkBudgetItemToReservation.mockReturnValue({ id: 9 });
 
@@ -835,7 +842,7 @@ describe('ReservationsService (DI-native, real SQL)', () => {
     it('RESV-TX-010: re-pricing a linked cost moves its currency only when the currency is another one', async () => {
       const { trip, res, item } = await linkedItem({ total_price: 100 });
       await updateRows(orm, BudgetItems, { id: item.id }, { currency: 'USD', exchange_rate: 1.1 });
-      const current = (await svc.getReservation(String(res.id), String(trip.id)))!;
+      const current = await bookingRow(res.id, trip.id);
       budget.freezeForeignRate.mockImplementation(async (_tripId: unknown, data: { exchange_rate?: number }) => { data.exchange_rate = 1.17; });
       budget.updateBudgetItem.mockReturnValue({ id: item.id });
       const written = () => budget.updateBudgetItem.mock.calls.at(-1)?.[2];
