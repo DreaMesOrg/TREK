@@ -9,18 +9,18 @@
 
 /** `rows` with the removed row back where `before` had it, unless it is there again already. */
 export function putRowBack<T extends { id: number }>(rows: T[], before: readonly T[], id: number): T[] {
-  const at = before.findIndex(row => row.id === id)
-  if (at === -1 || rows.some(row => row.id === id)) return rows
+  const at = before.findIndex((row) => row.id === id);
+  if (at === -1 || rows.some((row) => row.id === id)) return rows;
   // Behind the nearest row that stood in front of it and is still here.
-  let insertAt = 0
+  let insertAt = 0;
   for (let i = at - 1; i >= 0; i--) {
-    const neighbour = rows.findIndex(row => row.id === before[i].id)
+    const neighbour = rows.findIndex((row) => row.id === before[i].id);
     if (neighbour !== -1) {
-      insertAt = neighbour + 1
-      break
+      insertAt = neighbour + 1;
+      break;
     }
   }
-  return [...rows.slice(0, insertAt), before[at], ...rows.slice(insertAt)]
+  return [...rows.slice(0, insertAt), before[at], ...rows.slice(insertAt)];
 }
 
 /**
@@ -28,16 +28,15 @@ export function putRowBack<T extends { id: number }>(rows: T[], before: readonly
  * that came in since stay behind them, rows that went since stay gone, and every other
  * field keeps the value it has now.
  */
-export function putOrderBack<K extends 'sort_order' | 'order_index', T extends { id: number } & { [P in K]?: number | null }>(
-  rows: T[],
-  before: readonly T[],
-  field: K,
-): T[] {
-  const now = new Map(rows.map(row => [row.id, row]))
-  const known = new Set(before.map(row => row.id))
-  const restored = before.flatMap(old => {
-    const row = now.get(old.id)
-    return row ? [{ ...row, [field]: old[field] }] : []
-  })
-  return [...restored, ...rows.filter(row => !known.has(row.id))]
+export function putOrderBack<
+  K extends 'sort_order' | 'order_index',
+  T extends { id: number } & { [P in K]?: number | null },
+>(rows: T[], before: readonly T[], field: K): T[] {
+  const now = new Map(rows.map((row) => [row.id, row]));
+  const known = new Set(before.map((row) => row.id));
+  const restored = before.flatMap((old) => {
+    const row = now.get(old.id);
+    return row ? [{ ...row, [field]: old[field] }] : [];
+  });
+  return [...restored, ...rows.filter((row) => !known.has(row.id))];
 }

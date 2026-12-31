@@ -1452,7 +1452,7 @@ describe('packing item object-level authorization', () => {
     expect(await contributors()).toEqual([]);
   });
 
-  it('PACK-SVC-108: an update cannot move somebody else\'s item between the sharing tiers', async () => {
+  it("PACK-SVC-108: an update cannot move somebody else's item between the sharing tiers", async () => {
     const { owner, trip, shared, common, friend, intruder } = await restrictedTrip();
     const setPrivate = (id: number, value: boolean, actor: number) =>
       svc.updateItem(trip.id, id, { is_private: value, name: 'Renamed' }, ['is_private', 'name'], undefined, actor);

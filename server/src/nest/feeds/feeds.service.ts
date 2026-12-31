@@ -154,7 +154,10 @@ export class FeedsService {
     // Only the body is folded. The header carries a user-chosen display name and
     // has never been folded here; folding it now would wrap X-WR-CALNAME for
     // anyone with a long username.
-    const combined = header + foldICS(mergeTimezones(calendars).join('') + calendars.flatMap((c) => c.events).join('')) + 'END:VCALENDAR\r\n';
+    const combined =
+      header +
+      foldICS(mergeTimezones(calendars).join('') + calendars.flatMap((c) => c.events).join('')) +
+      'END:VCALENDAR\r\n';
     return { ics: combined, calName };
   }
 }

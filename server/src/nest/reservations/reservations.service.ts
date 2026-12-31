@@ -7,6 +7,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { ReservationsReadService, toTraveler } from './reservations-read.service';
 import { keepMirroredPrice } from './reservation-metadata';
+import { copyBookingRoutes, type BookingCopy } from './booking-copy.helpers';
 import { endpointRows, groupDayPositions, groupEndpointsByReservation, quotedCost, requotedCost } from './reservations.helpers';
 import type { Reservation, User } from '../../types';
 import { BudgetService } from '../budget/budget.service';
@@ -260,6 +261,11 @@ export class ReservationsService {
     return groupEndpointsByReservation(rows);
   }
 
+  /** The routes and day slots of a copied trip's bookings, inside the copy's transaction. */
+  async copyRoutes(trips: BookingCopy): Promise<void> {
+    await copyBookingRoutes(this.endpointsRepo, this.dayPositionsRepo, trips);
+  }
+
   /**
    * Users assignable on a trip: its members (guests included) plus the
    * owner. RS4+RS5 — `TripMembersRepository.rosterUserIds` (the same two
@@ -374,16 +380,9 @@ export class ReservationsService {
   }
 
   async list(tripId: string | number) {
-    // RS18. `ReservationRow`'s `status`/`type` are declared non-nullable
-    // (every write path here always supplies a value — `status || 'pending'`
-    // / `type || 'other'`, RS28/RS41) even though the physical columns are
-    // nullable; the repository's honest `ReservationJoinRow` type keeps them
-    // `string | null`. Neither the legacy raw row nor this one coerces a
-    // genuine NULL at read time — spreading into a fresh object literal
-    // (assignable to `ReservationRow`'s index signature the same way a
-    // literal always is) changes only the compile-time claim, never a
-    // runtime value, so a row a write path here never produces (a
-    // hand-edited NULL) still reads back as `null` on the wire.
+    // RS18. `status`/`type` are nullable columns that every write path here fills, so
+    // `ReservationRow` declares them non-null; the spread only satisfies that claim, and
+    // a hand-edited NULL still reads back as `null` on the wire.
     const reservations: ReservationRow[] = (await this.reservationsRepo.listForTrip(tripId)).map((r) => ({ ...r }));
 
     const dayPositions = await this.dayPositionsRepo.listForTrip(this.rowIdNum(tripId));

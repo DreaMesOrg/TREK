@@ -35,7 +35,7 @@ export interface TripCalendar {
 }
 
 /** The dates a zone is used on, YYYYMMDD and inclusive. */
-export interface ZoneSpan {
+interface ZoneSpan {
   first: string;
   last: string;
 }

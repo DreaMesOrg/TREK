@@ -1,4 +1,9 @@
-import { isTravelBooking, travelOnly, withoutDayNotes, withoutImages } from '../../../src/nest/share/share-view.helpers';
+import {
+  isTravelBooking,
+  travelOnly,
+  withoutDayNotes,
+  withoutImages,
+} from '../../../src/nest/share/share-view.helpers';
 
 import { describe, it, expect } from 'vitest';
 

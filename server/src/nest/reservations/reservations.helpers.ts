@@ -1,5 +1,5 @@
 import type { ReservationEndpointRow } from '../../db/repositories/ReservationEndpoints.repository';
-import { NOT_FROZEN_RATE } from '../budget/budget-money.helpers';
+import { NOT_FROZEN_RATE } from '../budget/budget.contract';
 import type { EndpointInput, ReservationEndpoint } from './reservations.service';
 
 /**

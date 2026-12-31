@@ -50,7 +50,7 @@ import { NotFoundError, ValidationError } from '../common/domain-errors';
 import { UnitOfWork } from '../database/unit-of-work';
 import { legacyBoundIntegerText } from '../common/row-id';
 import { appClock } from '../common/timezoneService';
-import { copiedBookingMetadata, copyBookingRoutes } from './trip-copy-bookings';
+import { copiedBookingMetadata } from './trip-copy-bookings';
 import { assertTripSpan } from './trips.helpers';
 
 interface CreateTripData {
@@ -167,16 +167,9 @@ export class TripsService {
     private readonly settings: SettingsService,
   ) {}
 
-  // Plan 3c Task 7: the raw better-sqlite3 handle used to back `remove`'s
-  // TP32/TP33 (journey_entries) — converted by Plan 3g Task 4 onto
-  // `JourneyEntriesRepository` below. Every method in this file
-  // reads/writes through `tripsRepo`/`daysRepo`/`journeyEntriesRepo` (or a
-  // sibling repository reached the same way `TripsService.canAccessTrip`/
-  // `.isOwner` already did since Task 0b: `this.em.getRepository(...)`, not
-  // a constructor parameter — the shared per-request `EntityManager`
-  // caches repositories, so this is the same instance a hand-constructed
-  // test spies on). Plan 4 Task 4 dropped the dead `DatabaseService`
-  // injection and this `get db()` getter with it.
+  // Repositories come from `this.em.getRepository(...)`, not constructor
+  // parameters: the per-request `EntityManager` caches them, so this is the
+  // same instance a hand-constructed test spies on.
 
   private get tripsRepo() {
     return this.em.getRepository(Trips);
@@ -845,7 +838,7 @@ export class TripsService {
         }); // TP59
         reservationMap.set(r.id, newReservationId);
       }
-      await copyBookingRoutes(this.em, { source: Number(sourceTripId), copy: newTripId }, reservationMap, dayMap);
+      await this.reservations.copyRoutes({ source: Number(sourceTripId), copy: newTripId, bookings: reservationMap, days: dayMap });
 
       // TP62/TP64 — Plan 3e Task 2, converted. Read up front: which expenses
       // involve someone the copy will not have decides how each one is copied.
