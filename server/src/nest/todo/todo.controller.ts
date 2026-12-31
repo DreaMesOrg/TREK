@@ -151,11 +151,11 @@ export class TodoController {
   async updateCategoryAssignees(
     @CurrentUser() user: User,
     @Param('tripId') tripId: string,
-    @Param('categoryName') categoryName: string,
+    // Express has already decoded the param; a second pass throws on a literal '%'.
+    @Param('categoryName') category: string,
     @Body() body: TodoCategoryAssigneesDto,
     @Headers('x-socket-id') socketId?: string,
   ) {
-    const category = decodeURIComponent(categoryName);
     const rows = await this.todo.updateCategoryAssignees(tripId, category, body.user_ids);
     this.todo.broadcast(tripId, 'todo:assignees', { category, assignees: rows }, socketId);
     return { assignees: rows };

@@ -117,11 +117,11 @@ describe('TodoController (parity with the legacy /api/trips/:tripId/todo route)'
       expect(await new TodoController(svc).categoryAssignees(user, '5')).toEqual({ assignees: [{ user_id: 2 }] });
     });
 
-    it('PUT updates, decodes the category and broadcasts', async () => {
+    it('PUT updates the category as the router decoded it and broadcasts', async () => {
       const updateCategoryAssignees = vi.fn().mockResolvedValue([{ user_id: 2 }]);
       const broadcast = vi.fn();
       const svc = makeService({ updateCategoryAssignees, broadcast } as Partial<TodoService>);
-      await new TodoController(svc).updateCategoryAssignees(user, '5', 'To%20Buy', { user_ids: [2] }, 'sock');
+      await new TodoController(svc).updateCategoryAssignees(user, '5', 'To Buy', { user_ids: [2] }, 'sock');
       expect(updateCategoryAssignees).toHaveBeenCalledWith('5', 'To Buy', [2]);
       expect(broadcast).toHaveBeenCalledWith(
         '5',

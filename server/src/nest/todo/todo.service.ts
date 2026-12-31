@@ -6,6 +6,7 @@ import type { TodoItemsRepository } from '../../db/repositories/TodoItems.reposi
 import type { TripMembersRepository } from '../../db/repositories/TripMembers.repository';
 import type { TripAccess } from '../../db/repositories/Trips.repository';
 import type { User } from '../../types';
+import { DomainError } from '../common/domain-error';
 import { requireTripWrite, restTripWriter, type TripWriter } from '../common/trip-writer';
 import { UnitOfWork } from '../database/unit-of-work';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -68,6 +69,16 @@ export class TodoService {
     return this.todoItemsRepo.listForTrip(tripId);
   }
 
+  /**
+   * A task may only be handed to somebody on the trip. The due reminder goes to the
+   * assignee with the trip and task named, so any other account id would send them that.
+   */
+  private async requireAssigneeOnTrip(tripId: string | number, userId: number | null | undefined): Promise<void> {
+    if (!userId) return;
+    const roster = await this.tripMembersRepo.rosterUserIds(tripId);
+    if (!roster.has(Number(userId))) throw new DomainError(400, 'Assignee is not a member of this trip');
+  }
+
   async createItem(
     tripId: string | number,
     data: {
@@ -81,6 +92,7 @@ export class TodoService {
   ) {
     // The next position and the row that takes it in one transaction, so two items
     // added at once cannot both read the same MAX.
+    await this.requireAssigneeOnTrip(tripId, data.assigned_user_id);
     const id = await this.uow.transactional(async () => {
       const maxOrder = await this.todoItemsRepo.maxSortOrder(tripId);
       return await this.todoItemsRepo.insertItem({
@@ -128,10 +140,17 @@ export class TodoService {
     const item = await this.todoItemsRepo.findInTrip(id, tripId);
     if (!item) return null;
 
+    // Checked only when it moves, so a task still held by someone who left can be edited.
+    if (bodyKeys.includes('assigned_user_id') && data.assigned_user_id !== item.assigned_user_id) {
+      await this.requireAssigneeOnTrip(tripId, data.assigned_user_id);
+    }
+
     await this.todoItemsRepo.update(id, {
       name: [!!data.name, data.name || ''],
       checked: [data.checked !== undefined, data.checked ? 1 : 0],
-      category: [!!data.category, data.category || ''],
+      // An explicit null or '' files the task under no category, as the picker's
+      // "No category" entry asks for; only an absent key leaves it alone.
+      category: [!!data.category || bodyKeys.includes('category'), data.category || null],
       due_date: [bodyKeys.includes('due_date'), data.due_date ?? null],
       description: [bodyKeys.includes('description'), data.description ?? null],
       assigned_user_id: [bodyKeys.includes('assigned_user_id'), data.assigned_user_id ?? null],

@@ -404,6 +404,21 @@ describe('getCategoryAssignees / updateCategoryAssignees', () => {
 // legacy statement text, run raw on the same seeded rows (TD1/TD14).
 
 describe('TodoItemsRepository / TodoCategoryAssigneesRepository — parity', () => {
+  it('TODO-SVC-050: a task still held by someone who left the trip can be edited without touching the assignee', async () => {
+    const { user: owner } = createUser(testDb);
+    const { user: gone } = createUser(testDb);
+    const trip = createTrip(testDb, owner.id);
+    const item = (await svc.createItem(trip.id, { name: 'Tickets', assigned_user_id: owner.id })) as any;
+    await updateRows(await sharedTestOrm(testDb), TodoItems, { id: item.id }, { assignedUser: gone.id });
+
+    // The edit form sends the whole task back, the assignee it was opened with included.
+    const saved = (await svc.updateItem(trip.id, item.id, { name: 'Train tickets', assigned_user_id: gone.id }, [
+      'name',
+      'assigned_user_id',
+    ])) as any;
+    expect(saved).toMatchObject({ name: 'Train tickets', assigned_user_id: gone.id });
+  });
+
   it('TODO-REPO-001: listItems matches TD1 (`SELECT * FROM todo_items WHERE trip_id = ? ORDER BY sort_order ASC, created_at ASC`) run raw, with every nullable column both set and left null', async () => {
     const { user } = createUser(testDb);
     const trip = createTrip(testDb, user.id);
