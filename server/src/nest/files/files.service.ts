@@ -364,6 +364,16 @@ export class FilesService {
     return files.map((f) => withLinkedIds(f, linksMap[f.id] || []));
   }
 
+  /**
+   * A stored file with the ids of all its links. Clients replace their row with
+   * the answer and the `file:updated` payload, so one without them made every
+   * open tab forget the file's further links until the next reload.
+   */
+  private async linkedFile(id: number) {
+    const row = await this.tripFilesRepo.findByIdWithJoins(id);
+    return withLinkedIds(row!, await this.fileLinksRepo.listForFiles([id]));
+  }
+
   /** R2: `createFile`'s `trip_files` insert and its conditional `file_links` insert (FL9+FL10) run inside one transaction. */
   async createFile(
     tripId: string | number,
@@ -396,8 +406,7 @@ export class FilesService {
       return id;
     });
 
-    const created = await this.tripFilesRepo.findByIdWithJoins(newId);
-    return formatFile(created!);
+    return this.linkedFile(newId);
   }
 
   /**
@@ -471,8 +480,7 @@ export class FilesService {
       }
     });
 
-    const updated = await this.tripFilesRepo.findByIdWithJoins(idNum);
-    return formatFile(updated!);
+    return this.linkedFile(idNum);
   }
 
   async toggleStarred(id: string | number, currentStarred: number | undefined) {
@@ -480,8 +488,7 @@ export class FilesService {
     const newStarred = currentStarred ? 0 : 1;
     await this.tripFilesRepo.setStarred(idNum, newStarred);
 
-    const updated = await this.tripFilesRepo.findByIdWithJoins(idNum);
-    return formatFile(updated!);
+    return this.linkedFile(idNum);
   }
 
   async softDeleteFile(id: string | number) {
@@ -491,8 +498,7 @@ export class FilesService {
   async restoreFile(id: string | number) {
     const idNum = toRowId(id) ?? -1;
     await this.tripFilesRepo.restore(idNum);
-    const restored = await this.tripFilesRepo.findByIdWithJoins(idNum);
-    return formatFile(restored!);
+    return this.linkedFile(idNum);
   }
 
   /**

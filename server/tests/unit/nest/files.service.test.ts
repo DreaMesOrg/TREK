@@ -395,6 +395,36 @@ describe('budget receipts', () => {
     expect(await countRows(orm, FileLinks, { file: file.id })).toBe(0);
   });
 
+  it('FILE-SVC-043: every write answers with the links of the file, as the list does', async () => {
+    const { user, trip } = seedTrip();
+    const item = await seedItem(trip.id);
+    const place = createPlace(testDb, trip.id);
+    const file = await makeFile(trip.id, user.id, {}, { budget_item_id: item });
+    expect(file).toMatchObject({ linked_budget_item_ids: [item], linked_place_ids: [] });
+    await svc.createFileLink(file.id, { place_id: place.id });
+
+    // The answer and the file:updated event replace the row in every open tab.
+    const links = { linked_budget_item_ids: [item], linked_place_ids: [place.id] };
+    const row = (await svc.getFileById(file.id, trip.id))!;
+    expect(await svc.updateFile(file.id, row, { description: 'Bill' })).toMatchObject(links);
+    expect(await svc.toggleStarred(file.id, 0)).toMatchObject(links);
+    await svc.softDeleteFile(file.id);
+    expect(await svc.restoreFile(file.id)).toMatchObject(links);
+  });
+
+  it('FILE-SVC-044: taking a file off an expense leaves the place the same link row ties it to', async () => {
+    const { user, trip } = seedTrip();
+    const item = await seedItem(trip.id);
+    const place = createPlace(testDb, trip.id);
+    const file = await makeFile(trip.id, user.id);
+    // One row for both, which is what saving the expense writes for a file already on a place.
+    await insertRow(orm, FileLinks, { file: file.id, place: place.id, budgetItem: item });
+
+    const row = (await svc.getFileById(file.id, trip.id))!;
+    const updated = await svc.updateFile(file.id, row, { budget_item_id: null });
+    expect(updated).toMatchObject({ linked_budget_item_ids: [], linked_place_ids: [place.id] });
+  });
+
   it('FILE-SVC-042: updateFile attaches to an expense and detaches on a falsy id', async () => {
     const { user, trip } = seedTrip();
     const item = await seedItem(trip.id);

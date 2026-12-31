@@ -85,8 +85,8 @@ export type TripFileListItem = z.infer<typeof tripFileListItemSchema>;
 export const tripFilesResponseSchema = z.object({ files: z.array(tripFileListItemSchema) });
 export type TripFilesResponse = z.infer<typeof tripFilesResponseSchema>;
 
-/** POST /files, PUT /files/:id, PATCH :id/star, POST :id/restore */
-export const tripFileResponseSchema = z.object({ file: tripFileSchema });
+/** POST /files, PUT /files/:id, PATCH :id/star, POST :id/restore: the file as the list shows it. */
+export const tripFileResponseSchema = z.object({ file: tripFileListItemSchema });
 export type TripFileResponse = z.infer<typeof tripFileResponseSchema>;
 
 /** A file_links row. */
