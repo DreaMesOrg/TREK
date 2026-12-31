@@ -143,10 +143,9 @@ type ReservationsByAccommodationKyselyDB = { reservations: ReservationsNumericAc
  * (§18.1), the same reasoning `joinedQuery()`'s `ap`/`acc_p` joins above
  * already rely on; a `CAST` is only needed where one side is a BOUND value
  * (RV2, RS20's correlated title subquery). The `stay_first_reservation_id`
- * subquery is deliberately **not** filtered by RV1 — inventory §18.2's
- * documented, unfixed hole (a staged sibling booking with a lower id can
- * win the slot and suppress a public booking's all-day block); kept
- * byte-for-byte, pinned by CAL-CL2-HOLE-001 in the repository test.
+ * subquery carries RV1 too: a staged sibling with a lower id used to win the
+ * slot, and the public booking then lost its own details on the stay's
+ * markers (CAL-CL2-002 in the repository test).
  */
 export interface CalendarReservationRow extends ReservationAllColumnsRow {
   place_lat: number | null;
@@ -910,6 +909,7 @@ export class ReservationsRepository extends TrekRepository<Reservations> {
           .selectFrom('reservations as r2')
           .select((eb2) => eb2.fn.min<number | null>('r2.id').as('c'))
           .whereRef('r2.accommodation_id', '=', 'a.id')
+          .where((eb2) => publicReservationExpr(eb2, 'r2.ingest_state'))
           .as('stay_first_reservation_id'),
         'rd.date as day_date',
         'red.date as end_day_date',

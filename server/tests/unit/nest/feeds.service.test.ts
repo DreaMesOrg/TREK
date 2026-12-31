@@ -65,6 +65,7 @@ const calendarParts = (overrides: Partial<TripCalendar> = {}): TripCalendar => (
   calName: 'Sample',
   filename: 'sample.ics',
   timezones: new Map<string, string>(),
+  zoneSpans: new Map(),
   events: [vevent('Sample')],
   ...overrides,
 });
@@ -389,6 +390,7 @@ describe('buildUserIcs', () => {
       timezones: new Map([
         ['Asia/Tokyo', vtimezone('Asia/Tokyo', id === first.id ? 'Asia/Tokyo' : 'Second/Definition')],
       ]),
+      zoneSpans: new Map(),
       events: [vevent(`Trip${id}`)],
     }));
 

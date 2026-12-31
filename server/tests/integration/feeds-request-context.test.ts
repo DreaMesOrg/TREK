@@ -89,7 +89,7 @@ describe('Anonymous ICS feed routes run inside a request context', () => {
       } catch (e) {
         caught = e;
       }
-      return { calName: 'Stub Calendar', filename: 'stub.ics', timezones: new Map(), events: [] };
+      return { calName: 'Stub Calendar', filename: 'stub.ics', timezones: new Map(), zoneSpans: new Map(), events: [] };
     });
     try {
       const httpApp = app.getHttpAdapter().getInstance() as Application;
@@ -191,6 +191,7 @@ describe('Anonymous ICS feed routes run inside a request context', () => {
         calName: 'Stub Calendar',
         filename: 'stub.ics',
         timezones: new Map(),
+        zoneSpans: new Map(),
         events: ['BEGIN:VEVENT\r\nSUMMARY:Sentinel Event\r\nEND:VEVENT\r\n'],
       };
     });

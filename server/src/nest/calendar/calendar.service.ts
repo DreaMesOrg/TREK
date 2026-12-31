@@ -26,10 +26,34 @@ export interface TripCalendar {
   calName: string;
   /** Filename for the Content-Disposition of the one-time download. */
   filename: string;
-  /** VTIMEZONE block per TZID. Merging calendars means merging these by key. */
+  /** VTIMEZONE block per TZID, covering this trip's own dates. Merge several trips' with {@link mergeTimezones}. */
   timezones: Map<string, string>;
+  /** The first and last date (YYYYMMDD) each of those zones is used on. */
+  zoneSpans: Map<string, ZoneSpan>;
   /** One complete BEGIN:VEVENT…END:VEVENT block each, unfolded, in emission order. */
   events: string[];
+}
+
+/** The dates a zone is used on, YYYYMMDD and inclusive. */
+export interface ZoneSpan {
+  first: string;
+  last: string;
+}
+
+/** Widens `known` so it also covers `other`. */
+function widenSpan(known: ZoneSpan, other: ZoneSpan): void {
+  if (other.first < known.first) known.first = other.first;
+  if (other.last > known.last) known.last = other.last;
+}
+
+/** Text as an iCalendar value: one line, with the characters that end a value escaped. */
+export function escapeIcsText(s: string): string {
+  return s
+    .replaceAll('\\', '\\\\')
+    .replaceAll(';', '\\;')
+    .replaceAll(',', '\\,')
+    .replace(/\r?\n/g, '\\n')
+    .replaceAll('\r', '');
 }
 
 // ── ICS folding ─────────────────────────────────────────────────────────────
@@ -131,6 +155,16 @@ function plusMinutes(date: string, time: string, minutes: number): { date: strin
   };
 }
 
+/**
+ * The date an end that is only a clock falls on. Nothing orders the two pickers, and an
+ * evening that runs past midnight ("22:00 to 02:00") ends on the following day: a DTEND
+ * before its DTSTART makes clients drop the event.
+ */
+function endClockDate(date: string, start: string, end: string): string {
+  const clock = /^\d{2}:\d{2}/;
+  return clock.test(start) && clock.test(end) && end.slice(0, 5) < start.slice(0, 5) ? addDays(date, 1) : date;
+}
+
 /** Ten years at most: a span longer than that is a typo, not a trip. */
 const MAX_SCAN_DAYS = 3660;
 
@@ -208,6 +242,34 @@ function buildVTimezone(zone: string, firstDay: string, lastDay: string): string
   }
   return `BEGIN:VTIMEZONE\r\nTZID:${zone}\r\n${body}END:VTIMEZONE\r\n`;
 }
+
+/**
+ * One VTIMEZONE per zone for several trips' calendars. A trip's own block only knows the
+ * offset changes of its own years, so keeping the first trip's put a later year's summer
+ * events an hour off; a zone more than one trip uses is written over all their dates.
+ */
+export function mergeTimezones(calendars: readonly TripCalendar[]): string[] {
+  const blocks = new Map<string, string>();
+  const spans = new Map<string, ZoneSpan>();
+  const shared = new Set<string>();
+  for (const calendar of calendars) {
+    for (const [zone, block] of calendar.timezones) {
+      const span = calendar.zoneSpans.get(zone);
+      const known = spans.get(zone);
+      if (span && known) {
+        widenSpan(known, span);
+        shared.add(zone);
+      } else if (span) spans.set(zone, { ...span });
+      if (!blocks.has(zone)) blocks.set(zone, block);
+    }
+  }
+  for (const zone of shared) {
+    const span = spans.get(zone)!;
+    blocks.set(zone, buildVTimezone(zone, span.first, span.last));
+  }
+  return [...blocks.values()];
+}
+
 /**
  * Everything TREK knows how to say in iCalendar. Moved out of TripsService
  * unchanged: same statements, same escaping, same folding, same VTIMEZONE
@@ -250,13 +312,7 @@ export class CalendarService {
     // Joining them here is what lets a stay span its whole range (#1586).
     const reservations = await this.reservationsRepo.listForCalendar(trip.id);
 
-    const esc = (s: string) =>
-      s
-        .replaceAll(/\\/g, '\\\\')
-        .replaceAll(';', '\\;')
-        .replaceAll(',', '\\,')
-        .replace(/\r?\n/g, '\\n')
-        .replaceAll(/\r/g, '');
+    const esc = escapeIcsText;
     const fmtDate = (d: string) => d.replaceAll('-', '');
     const now = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
     const uid = (id: number, type: string) => `trek-${type}-${id}@trek`;
@@ -265,7 +321,10 @@ export class CalendarService {
     // iCal requires exactly YYYYMMDDTHHMMSS format
     const fmtDateTime = (d: string, refDate?: string) => {
       if (d.includes('T')) {
-        const raw = d.replace(/[-:]/g, '').split('.')[0];
+        // Only the wall clock: an offset an importer left on it ("09:00+02:00") is no
+        // part of the value, and made the whole line one no client can read.
+        const clock = /^(\d{4}-\d{2}-\d{2}T\d{2}:?\d{2}(?::?\d{2})?)/.exec(d)?.[1];
+        const raw = (clock ?? d).replace(/[-:]/g, '').split('.')[0];
         // Pad to 15 chars (YYYYMMDDTHHMMSS) — add missing seconds
         return raw.length === 13 ? raw + '00' : raw;
       }
@@ -276,7 +335,8 @@ export class CalendarService {
       // the TZID and leaves a floating time in the feed (#1453 again).
       if (refDate && d.match(/^\d{2}:\d{2}/)) {
         const datePart = refDate.split('T')[0];
-        const raw = `${datePart}T${d.replaceAll(':', '')}`.replaceAll('-', '');
+        const clock = /^\d{2}:\d{2}(?::\d{2})?/.exec(d)![0];
+        const raw = `${datePart}T${clock.replaceAll(':', '')}`.replaceAll('-', '');
         return raw.length === 13 ? raw + '00' : raw;
       }
       return d.replace(/[-:]/g, '');
@@ -285,7 +345,7 @@ export class CalendarService {
     // Zones referenced by timed events → the first and last YYYYMMDD they are
     // used on, the span the VTIMEZONE has to cover. Populated by dtLine; emitted
     // once as VTIMEZONE blocks.
-    const usedZones = new Map<string, { first: string; last: string }>();
+    const usedZones = new Map<string, ZoneSpan>();
 
     // Emit a DTSTART/DTEND line, attaching TZID when the event's zone is known so
     // subscribers see the time in TREK's zone. Falls back to a floating local time
@@ -296,10 +356,7 @@ export class CalendarService {
         const day = val.slice(0, 8);
         const span = usedZones.get(zone);
         if (!span) usedZones.set(zone, { first: day, last: day });
-        else {
-          if (day < span.first) span.first = day;
-          if (day > span.last) span.last = day;
-        }
+        else widenSpan(span, { first: day, last: day });
         return `${prop};TZID=${zone}:${val}\r\n`;
       }
       return `${prop}:${val}\r\n`;
@@ -342,7 +399,8 @@ export class CalendarService {
         let ev = `BEGIN:VEVENT\r\nUID:${uid(a.id, 'assign')}\r\nDTSTAMP:${now}\r\n`;
         ev += dtLine('DTSTART', a.effective_time, zone, day.date + 'T00:00');
         if (a.effective_end_time) {
-          ev += dtLine('DTEND', a.effective_end_time, zone, day.date + 'T00:00');
+          const endDate = endClockDate(day.date, a.effective_time ?? '', a.effective_end_time);
+          ev += dtLine('DTEND', a.effective_end_time, zone, endDate + 'T00:00');
         } else if (a.place_duration_minutes && a.place_duration_minutes > 0) {
           // Without an end the event would have no length, and clients put their
           // own default (mostly an hour) in its place, so a 20 minute stop came out
@@ -492,8 +550,9 @@ export class CalendarService {
           // would drop the DTEND the reservation_time branch used to emit and
           // shrink a multi-day booking to a point. The departure zone is the
           // best one on hand for that end too.
-          const endDt = fmtDateTime(r.reservation_end_time, startWallClock);
-          if (endDt.length >= 15) out += dtLine('DTEND', r.reservation_end_time, startZone, startWallClock);
+          const endRef = endClockDate(first.local_date!, first.local_time!, r.reservation_end_time);
+          const endDt = fmtDateTime(r.reservation_end_time, endRef);
+          if (endDt.length >= 15) out += dtLine('DTEND', r.reservation_end_time, startZone, endRef);
         }
         return out;
       }
@@ -506,8 +565,9 @@ export class CalendarService {
           const zone = resolveTimeZone(r.place_lat, r.place_lng);
           let out = dtLine('DTSTART', r.reservation_time, zone);
           if (r.reservation_end_time) {
-            const endDt = fmtDateTime(r.reservation_end_time, r.reservation_time);
-            if (endDt.length >= 15) out += dtLine('DTEND', r.reservation_end_time, zone, r.reservation_time);
+            const endRef = endClockDate(datePart, r.reservation_time.split('T')[1], r.reservation_end_time);
+            const endDt = fmtDateTime(r.reservation_end_time, endRef);
+            if (endDt.length >= 15) out += dtLine('DTEND', r.reservation_end_time, zone, endRef);
           }
           return out;
         }
@@ -898,7 +958,7 @@ export class CalendarService {
 
     // Every referenced zone gets a VTIMEZONE. They are emitted before the first
     // event so the TZID references resolve; keyed by TZID so a merged calendar
-    // can define each one once.
+    // can define each one once (mergeTimezones).
     const timezones = new Map<string, string>();
     for (const [zone, span] of usedZones) timezones.set(zone, buildVTimezone(zone, span.first, span.last));
 
@@ -909,6 +969,7 @@ export class CalendarService {
       calName: esc(trip.title || 'TREK Trip'),
       filename: `${safeFilename}.ics`,
       timezones,
+      zoneSpans: usedZones,
       events,
     };
   }
