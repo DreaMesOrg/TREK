@@ -225,11 +225,11 @@ export class DaysRepository extends TrekRepository<Days> {
 
   /**
    * TP39 (`trips.service.ts::copy`'s day INSERT) — `INSERT INTO days
-   * (trip_id, day_number, date, notes, title) VALUES (?, ?, ?, ?, ?)`. A
-   * different column set from both `insertDay` (DY31/DY34, no `notes`/
-   * `title`) and `createDay` (no `title`): the copy carries a source day's
-   * `notes` AND `title` verbatim, with no read-back — the caller only needs
-   * the generated id for `dayMap`.
+   * (trip_id, day_number, date, notes, title, default_transport_mode) VALUES
+   * (?×6)`. A different column set from both `insertDay` (DY31/DY34, no
+   * `notes`/`title`) and `createDay` (no `title`): the copy carries what the
+   * source day says verbatim, with no read-back — the caller only needs the
+   * generated id for `dayMap`.
    */
   async insertDayCopy(input: {
     trip_id: number;
@@ -237,6 +237,7 @@ export class DaysRepository extends TrekRepository<Days> {
     date: string | null;
     notes: string | null;
     title: string | null;
+    default_transport_mode?: string | null;
   }): Promise<number> {
     return await this.insert({
       trip: input.trip_id,
@@ -244,6 +245,7 @@ export class DaysRepository extends TrekRepository<Days> {
       date: input.date,
       notes: input.notes,
       title: input.title,
+      default_transport_mode: input.default_transport_mode ?? null,
     });
   }
 

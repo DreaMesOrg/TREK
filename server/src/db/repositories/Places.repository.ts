@@ -918,14 +918,8 @@ export class PlacesRepository extends TrekRepository<Places> {
   }
 
   /**
-   * TP41 (`trips.service.ts::copy`'s place INSERT) — the 28-column
-   * `INSERT INTO places (...)` the copy loop builds, three columns wider
-   * than PL4's `insertPlace` (`reservation_status`, `reservation_notes`,
-   * `reservation_datetime` — a copy carries the source place's reservation
-   * fields verbatim; `PlacesService.create` never sets them at creation
-   * time, which is why PL4's own column set omits them). Every value here
-   * is copied straight off the source row with no coercion of its own — the
-   * copy loop's job is to remap `trip_id`, nothing else.
+   * TP41 (`trips.service.ts::copy`'s place INSERT) — every column the source
+   * place has, copied off its row as it stands; the loop only remaps `trip_id`.
    */
   async insertPlaceCopy(input: {
     trip_id: number;
@@ -956,6 +950,9 @@ export class PlacesRepository extends TrekRepository<Places> {
     route_color: string | null;
     stop_type: string | null;
     fill_percent: number | null;
+    source: string | null;
+    email: string | null;
+    opening_hours: string | null;
   }): Promise<number> {
     return await this.insert({
       trip: input.trip_id,
@@ -986,6 +983,9 @@ export class PlacesRepository extends TrekRepository<Places> {
       route_color: input.route_color,
       stop_type: input.stop_type,
       fill_percent: input.fill_percent,
+      source: input.source,
+      email: input.email,
+      opening_hours: input.opening_hours,
     });
   }
 
