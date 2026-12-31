@@ -1,10 +1,10 @@
-import { DomainError } from '../common/domain-error';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { resolvePackedState, type TrekWsPayload, type TrekWsTripEventName } from '@trek/shared';
 import { RealtimeService } from '../realtime/realtime.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { avatarUrl } from '../common/avatarUrl';
+import { DomainError } from '../common/domain-error';
 import type { UpdateConflict } from '../common/conflictResult';
 import type { User } from '../../types';
 import type { TripAccess } from '../../db/repositories/Trips.repository';
@@ -48,6 +48,10 @@ export function isInvalidBagRef(result: unknown): result is InvalidBagRef {
 }
 
 type Trip = TripAccess;
+
+/** Only the owner moves an item between the sharing tiers (#858), whichever write asks for it. */
+export const sharingIsOwnerOnly = () =>
+  new DomainError(403, 'Only the owner can change sharing', { mcpMessage: 'Only the owner can change sharing.' });
 
 export type PackingVisibility = 'common' | 'personal' | 'shared';
 
@@ -323,6 +327,11 @@ export class PackingService {
     const item = await this.itemsRepo.findVisibleInTrip(id, tripId, actingUserId);
     if (!item) return null;
 
+    // The sharing rule of setItemSharing: only the owner moves an item between the tiers.
+    // A write that repeats the tier it already has (a client sending the whole row) passes.
+    const movesTier = bodyKeys.includes('is_private') && !!data.is_private !== !!item.is_private;
+    if (movesTier && item.owner_id != null && actingUserId != null && item.owner_id !== actingUserId) throw sharingIsOwnerOnly();
+
     // Optimistic concurrency (#1135): reject a stale offline overwrite. Absent
     // token => unconditional update (back-compat with older clients).
     if (ifMatch !== undefined && item.updated_at != null && String(item.updated_at) !== ifMatch) {
@@ -414,11 +423,19 @@ export class PackingService {
     return (await this.enrichItems([await this.itemsRepo.findById(id)]))[0];
   }
 
-  /** `id: number` — same Plan 4 Task 8b (U6) narrowing as {@link addContributor}; `userId` here is the target being removed, not the acting viewer (`PackingController.removeContributor` now parses both `:id`/`:userId` via `toRowId` instead of a bare `Number.parseInt`). */
-  async removeContributor(tripId: string | number, id: number, userId: number) {
-    const item = await this.itemsRepo.findVisibleInTrip(id, tripId, userId);
+  /**
+   * Drop a pledge on a Common item. The caller must see the item, and may drop
+   * their own pledge or, as its owner, anyone's. Checked against the caller and
+   * never the path's `:userId`: that one always sees their own private items, so
+   * naming them used to hand a private row to any member.
+   */
+  async removeContributor(tripId: string | number, id: number, targetUserId: number, actingUserId: number) {
+    const item = await this.itemsRepo.findVisibleInTrip(id, tripId, actingUserId);
     if (!item) return null;
-    await this.contributorsRepo.deleteOne(id, userId);
+    if (targetUserId !== actingUserId && item.owner_id !== actingUserId) {
+      throw new DomainError(403, 'Only the owner can remove someone else');
+    }
+    await this.contributorsRepo.deleteOne(id, targetUserId);
     return (await this.enrichItems([await this.itemsRepo.findById(id)]))[0];
   }
 
@@ -471,8 +488,11 @@ export class PackingService {
     const item = await this.itemsRepo.findVisibleInTrip(id, tripId, actingUserId);
     if (!item) return null;
 
+    // Read before the delete takes the recipient rows with it: the event has to reach
+    // the people the item was shared with, not only its owner.
+    const [deleted] = await this.enrichItems([item]);
     await this.itemsRepo.delete(id);
-    return item;
+    return deleted;
   }
 
   /**

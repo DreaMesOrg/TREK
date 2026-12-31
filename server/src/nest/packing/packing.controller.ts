@@ -286,11 +286,11 @@ export class PackingController {
       throw new HttpException({ error: 'Item not found' }, 404);
     }
     // You can drop your own pledge; the owner can remove anyone's.
-    const item = await this.packing.removeContributor(tripId, itemId, target);
+    const item = await this.packing.removeContributor(tripId, itemId, target, user.id);
     if (!item) {
       throw new HttpException({ error: 'Item not found' }, 404);
     }
-    this.packing.broadcast(tripId, 'packing:updated', { item }, socketId);
+    this.packing.emitToViewers(tripId, 'packing:updated', { item }, item, socketId);
     return { item };
   }
 
@@ -460,11 +460,11 @@ export class PackingController {
   async updateCategoryAssignees(
     @CurrentUser() user: User,
     @Param('tripId') tripId: string,
-    @Param('categoryName') categoryName: string,
+    // Express has already decoded the param; a second pass throws on a literal '%'.
+    @Param('categoryName') category: string,
     @Body() body: PackingCategoryAssigneesDto,
     @Headers('x-socket-id') socketId?: string,
   ) {
-    const category = decodeURIComponent(categoryName);
     const rows = await this.writes.setCategoryAssignees(
       tripId,
       category,

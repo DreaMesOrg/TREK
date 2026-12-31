@@ -174,6 +174,24 @@ describe('Private packing items (#858)', () => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('Three-tier packing sharing (#858)', () => {
+  it("PACK-3T-000 — the contributor route never answers with another member's Personal item", async () => {
+    const { user: owner } = createUser(testDb);
+    const { user: member } = createUser(testDb);
+    const trip = createTrip(testDb, owner.id);
+    addTripMember(testDb, trip.id, member.id);
+    const created = await request(app)
+      .post(`/api/trips/${trip.id}/packing`)
+      .set('Cookie', authCookie(owner.id))
+      .send({ name: 'Diary', visibility: 'personal' });
+    const id = created.body.item.id;
+
+    const leak = await request(app)
+      .delete(`/api/trips/${trip.id}/packing/${id}/contributors/${owner.id}`)
+      .set('Cookie', authCookie(member.id));
+    expect(leak.status).toBe(404);
+    expect(JSON.stringify(leak.body)).not.toContain('Diary');
+  });
+
   it('PACK-3T-001 — existing items stay Common (visible to all) — non-breaking', async () => {
     const { user: owner } = createUser(testDb);
     const { user: member } = createUser(testDb);
@@ -550,6 +568,23 @@ describe('Category assignees', () => {
       .send({ user_ids: [user.id, member.id] });
     expect(res.status).toBe(200);
     expect(res.body.assignees).toHaveLength(2);
+  });
+
+  it('PACK-012c — a category with a literal % in its name is taken as it stands', async () => {
+    const { user } = createUser(testDb);
+    const trip = createTrip(testDb, user.id);
+
+    // The router has decoded the segment already; decoding "100% cotton" again throws.
+    const res = await request(app)
+      .put(`/api/trips/${trip.id}/packing/category-assignees/${encodeURIComponent('100% cotton')}`)
+      .set('Cookie', authCookie(user.id))
+      .send({ user_ids: [user.id] });
+    expect(res.status).toBe(200);
+
+    const list = await request(app)
+      .get(`/api/trips/${trip.id}/packing/category-assignees`)
+      .set('Cookie', authCookie(user.id));
+    expect(Object.keys(list.body.assignees)).toEqual(['100% cotton']);
   });
 
   it('PACK-013 — GET /category-assignees returns all category assignments', async () => {

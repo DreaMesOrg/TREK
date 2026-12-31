@@ -724,7 +724,7 @@ describe('three-tier packing sharing (#858)', () => {
     expect(await svc.addContributor(trip.id, common.id, owner.id)).toBeNull();
     expect(await svc.addContributor(trip.id, personal.id, helper.id)).toBeNull();
 
-    const cleared = (await svc.removeContributor(trip.id, common.id, helper.id)) as any;
+    const cleared = (await svc.removeContributor(trip.id, common.id, helper.id, helper.id)) as any;
     expect(cleared.contributors).toEqual([]);
   });
 
@@ -1426,40 +1426,52 @@ describe('packing item object-level authorization', () => {
     expect(await svc.addContributor(trip.id, personal.id, intruder.id)).toBeNull();
   });
 
-  it('L3: a non-viewer cannot remove a contributor from a restricted item they cannot see', async () => {
+  it('PACK-SVC-106: naming the owner as the contributor does not hand a member their Personal item', async () => {
     const { owner, trip, personal, intruder } = await restrictedTrip();
-    // Route the contributor delete through the CALLER's own id as the acting
-    // visibility check (unlike the controller's actual `:userId` wiring,
-    // which is U3's own hole below) — even so, an intruder with no view
-    // access to a Personal item must not be able to touch it.
-    expect(await svc.removeContributor(trip.id, personal.id, intruder.id)).toBeNull();
+    // The visibility check used to run for the path's :userId, and an owner can always
+    // see their own item, so the whole private row came back to any member.
+    expect(await svc.removeContributor(trip.id, personal.id, owner.id, intruder.id)).toBeNull();
+    expect(await svc.removeContributor(trip.id, personal.id, intruder.id, intruder.id)).toBeNull();
     expect((await itemRow(personal.id)).owner_id).toBe(owner.id);
   });
 
-  it("U3 HOLE — contributor removal checks the path user's visibility, not the caller's: an intruder who cannot see a Personal item still gets it back by naming the owner as :userId", async () => {
-    // PRE-EXISTING on base (packing.controller.ts ~250 → packing.service.ts
-    // removeContributor; base carries the identical shape). The controller
-    // passes the PATH `:userId` — not `user.id`, the caller — as the third
-    // argument to `PackingService.removeContributor`, which uses that same
-    // id both to run the visibility check AND as the contributor row to
-    // delete. An intruder who cannot see `owner`'s Personal item at all can
-    // still name `owner` as `:userId`: the visibility check passes because
-    // OWNERS can always see their own item, and the full enriched item comes
-    // back in the response — an IDOR read of content the intruder has no
-    // business seeing, RIGHTS-gated only by `packing_edit`, not by the
-    // three-tier privacy model. Deliberately NOT fixed here (controller
-    // ruling U3, pinned so it cannot be "fixed" silently); the one-line fix
-    // is in the fix-wave report for the user: check `findVisibleInTrip` for
-    // the CALLER, and additionally require `userId === callerId ||
-    // item.owner_id === callerId`.
-    // The intruder is the caller in the real route (RequirePermission checks
-    // only packing_edit, never visibility) — but the service signature never
-    // receives the caller's id at all, only the path :userId. That gap is
-    // the bug, so there is nothing of the intruder's identity to pass here.
-    const { owner, trip, personal } = await restrictedTrip();
-    const leaked = await svc.removeContributor(trip.id, personal.id, owner.id);
-    expect(leaked).not.toBeNull();
-    expect(leaked.name).toBe('Diary');
+  it('PACK-SVC-107: a pledge is dropped by whoever made it or by the owner, by nobody else', async () => {
+    const { owner, trip, common, intruder, friend } = await restrictedTrip();
+    const contributors = async () =>
+      (((await svc.listItems(trip.id, owner.id)) as any[]).find((i) => i.id === common.id).contributors as any[]).map(
+        (c) => c.user_id,
+      );
+    await svc.addContributor(trip.id, common.id, friend.id);
+
+    await expect(svc.removeContributor(trip.id, common.id, friend.id, intruder.id)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(await contributors()).toEqual([friend.id]);
+
+    await svc.removeContributor(trip.id, common.id, friend.id, owner.id);
+    expect(await contributors()).toEqual([]);
+  });
+
+  it('PACK-SVC-108: an update cannot move somebody else\'s item between the sharing tiers', async () => {
+    const { owner, trip, shared, common, friend, intruder } = await restrictedTrip();
+    const setPrivate = (id: number, value: boolean, actor: number) =>
+      svc.updateItem(trip.id, id, { is_private: value, name: 'Renamed' }, ['is_private', 'name'], undefined, actor);
+
+    // A recipient publishing it, a member hiding it: both only the owner's to decide.
+    await expect(setPrivate(shared.id, false, friend.id)).rejects.toMatchObject({ status: 403 });
+    await expect(setPrivate(common.id, true, intruder.id)).rejects.toMatchObject({ status: 403 });
+    expect(await itemRow(shared.id)).toMatchObject({ is_private: 1, name: 'Power bank' });
+    expect(await itemRow(common.id)).toMatchObject({ is_private: 0, name: 'Tent' });
+
+    // Repeating the tier it already has is no change, so a whole-row save still goes through.
+    expect(((await setPrivate(shared.id, true, friend.id)) as any).name).toBe('Renamed');
+    expect(((await setPrivate(common.id, true, owner.id)) as any).is_private).toBe(1);
+  });
+
+  it('PACK-SVC-109: a deleted Shared item still names its recipients, who have to hear it is gone', async () => {
+    const { owner, trip, shared, friend } = await restrictedTrip();
+    const deleted = (await svc.deleteItem(trip.id, shared.id, owner.id)) as any;
+    expect(svc.viewersOf(deleted)).toEqual([owner.id, friend.id]);
   });
 
   it('PACK-SVC-105b: a visible item the caller does not own still reports forbidden, not missing', async () => {
