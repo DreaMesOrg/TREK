@@ -7,7 +7,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { ReservationsReadService, toTraveler } from './reservations-read.service';
 import { keepMirroredPrice } from './reservation-metadata';
-import { endpointRows, groupDayPositions, groupEndpointsByReservation } from './reservations.helpers';
+import { endpointRows, groupDayPositions, groupEndpointsByReservation, quotedCost, requotedCost } from './reservations.helpers';
 import type { Reservation, User } from '../../types';
 import { BudgetService } from '../budget/budget.service';
 import { isDerivedCostCategory, typeToCostCategory } from '@trek/shared';
@@ -642,12 +642,13 @@ export class ReservationsService {
     return { ...done, costEvents };
   }
 
-  /** update and the linked cost it moves, as one write, the way createWithCost is. */
+  /** update and the linked cost it moves, as one write, the way createWithCost is; every caller's rate is frozen here. */
   async updateWithCost(id: string, tripId: string, data: UpdateReservationData, current: Reservation, entry: BudgetEntry) {
     const costEvents: CostEvent[] = [];
+    const priced = await this.withFrozenRate(tripId, entry);
     const { stayMirror, ...written } = await this.uow.transactional(async () => {
       const done = await this.updateInTx(id, tripId, data, current);
-      await this.syncBudgetOnUpdate(tripId, id, data.title ?? '', data.type, current.title, current.type ?? undefined, await this.dated(entry, done.reservation), undefined, costEvents);
+      await this.syncBudgetOnUpdate(tripId, id, data.title ?? '', data.type, current.title, current.type ?? undefined, await this.dated(priced, done.reservation), undefined, costEvents);
       return done;
     });
     await this.announceStayMirror(tripId, stayMirror);
@@ -1062,7 +1063,9 @@ export class ReservationsService {
         // unconverted in the `accommodation:deleted` broadcast payload below.
         const accIdNum = Number(reservation.accommodation_id);
         const ownStay = await this.dayAccommodationsRepo.existsInTrip(accIdNum, tripIdNum);
-        if (ownStay) {
+        // A second room booked on the same night still needs it: the stay goes with its last booking.
+        const stillBooked = (await this.reservationsRepo.listIdsByStay(accIdNum)).some(r => r.id !== idNum);
+        if (ownStay && !stillBooked) {
           // Released before the row goes, not after: the release looks the stops up
           // by accommodation id, and that pointer is cleared the moment the stay is
           // deleted. Reversed, the stop stands with nothing left to remove it, and
@@ -1073,8 +1076,7 @@ export class ReservationsService {
         }
       }
 
-      // RS48/RS49: a booking can carry several expenses (#2084); every one of them goes with it.
-      // Same `toRowId`-parsed ids the gate above (`findHeaderInTrip`) used (rule 21).
+      // RS48/RS49: a booking can carry several expenses (#2084); every one of them goes with it (rule 21's parsed ids).
       const deletedBudgetItemIds = (await this.budgetItemsRepo.listIdAndCategoryByReservation(tripIdNum, idNum)).map(item => item.id);
       await this.budgetItemsRepo.deleteByIds(deletedBudgetItemIds);
 
@@ -1131,9 +1133,7 @@ export class ReservationsService {
     const item = await this.budget.linkBudgetItemToReservation(tripId, reservationId, {
       name: title,
       category: entry.category || type || 'Other',
-      total_price: entry.total_price!,
-      ...(entry.currency ? { currency: entry.currency } : {}),
-      ...(entry.exchange_rate != null ? { exchange_rate: entry.exchange_rate } : {}),
+      ...quotedCost(entry),
       ...(entry.expense_date ? { expense_date: entry.expense_date } : {}),
     });
     this.sendCost(tripId, { event: 'budget:created', payload: { item } }, socketId, collect);
@@ -1177,14 +1177,14 @@ export class ReservationsService {
     const category = entry.category || type || currentType || 'Other';
     const existing = await this.budgetItemsRepo.findIdByReservationInTrip(tripId, id);
     if (existing) {
-      const updated = await this.budget.updateBudgetItem(existing.id, tripId, { name: itemName, category, total_price: entry.total_price });
+      const cost = requotedCost(entry, await this.budgetItemsRepo.getCurrency(existing.id, tripId));
+      const updated = await this.budget.updateBudgetItem(existing.id, tripId, { name: itemName, category, ...cost });
       this.sendCost(tripId, { event: 'budget:updated', payload: { item: updated } }, socketId, collect);
     } else {
-      // The link travels on the insert, so a cost is never written without its booking.
-      const item = await this.budget.linkBudgetItemToReservation(tripId, Number(id), {
+      const item = await this.budget.linkBudgetItemToReservation(tripId, Number(id), { // the link travels on the insert
         name: itemName,
         category,
-        total_price: entry.total_price!,
+        ...quotedCost(entry),
         ...(entry.expense_date ? { expense_date: entry.expense_date } : {}),
       });
       this.sendCost(tripId, { event: 'budget:created', payload: { item } }, socketId, collect);

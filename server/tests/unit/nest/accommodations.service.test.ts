@@ -410,6 +410,30 @@ describe('updateAccommodation', () => {
     });
   });
 
+  it('ACC-007b — a time cleared on the stay goes from the linked booking too, the others stay', async () => {
+    const { user } = createUser(testDb);
+    const trip = createTrip(testDb, user.id);
+    const day = createDay(testDb, trip.id) as any;
+    const place = createPlace(testDb, trip.id, { name: 'Hotel' }) as any;
+    const { accommodation: accom } = (await svc.createAccommodation(trip.id, {
+      place_id: place.id,
+      start_day_id: day.id,
+      end_day_id: day.id,
+      check_in: '15:00',
+      check_in_end: '20:00',
+      check_out: '11:00',
+    })) as any;
+
+    // Left on the booking, 20:00 kept showing there and the booking's next save wrote it back.
+    const existing = (await svc.getAccommodation(accom.id, trip.id))!;
+    await svc.updateAccommodation(accom.id, existing as any, { check_in_end: '' });
+
+    expect(JSON.parse((await linkedReservation(accom.id))!.metadata)).toEqual({
+      check_in_time: '15:00',
+      check_out_time: '11:00',
+    });
+  });
+
   it('ACC-008 — leaves the reservation confirmation number alone when the stay has none', async () => {
     // COALESCE(?, confirmation_number): a stay without a confirmation must not null out
     // a number that was typed on the reservation itself.

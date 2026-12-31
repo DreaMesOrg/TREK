@@ -33,6 +33,7 @@ import { HttpException } from '@nestjs/common';
 import { resetTestDb } from '../../helpers/test-db';
 import { createUser, createTrip, createReservation, createBudgetItem, createPlace, createDay, createDayAccommodation, createDayAssignment, addTripMember } from '../../helpers/factories';
 import type { PermissionsService } from '../../../src/nest/permissions/permissions.service';
+import { legacyBoundIntegerText } from '../../../src/nest/common/row-id';
 import { ReservationsService } from '../../../src/nest/reservations/reservations.service';
 import { ReservationsReadService } from '../../../src/nest/reservations/reservations-read.service';
 import type { BudgetService } from '../../../src/nest/budget/budget.service';
@@ -310,6 +311,22 @@ describe('ReservationsService (DI-native, real SQL)', () => {
       expect(({ c: await countRows(orm, Reservations, { id: res.id }) })).toEqual({ c: 0 });
       expect(({ c: await countRows(orm, DayAccommodations, { id: acc.id }) })).toEqual({ c: 0 });
       expect(({ c: await countRows(orm, BudgetItems, { id: item.id }) })).toEqual({ c: 0 });
+    });
+
+    it('RESV-SVC-046: a stay with a second room booked on it outlives the first booking, and goes with the last', async () => {
+      const { trip } = ownerTrip({ start_date: '2030-05-01', end_date: '2030-05-02' });
+      const place = createPlace(testDb, trip.id);
+      const days = await findRows(orm, Days, { trip: trip.id }, { day_number: 'asc' }) as { id: number }[];
+      const acc = createDayAccommodation(testDb, trip.id, place.id, days[0].id, days[1].id);
+      const rooms = ['Room 1', 'Room 2'].map(title => createReservation(testDb, trip.id, { title, type: 'hotel' }));
+      await updateRows(orm, Reservations, { id: { $in: rooms.map(r => r.id) } }, { accommodation_id: legacyBoundIntegerText(acc.id) });
+
+      // Room 2 used to keep pointing at a stay that was no longer there.
+      expect((await svc.remove(String(rooms[0].id), String(trip.id))).accommodationDeleted).toBe(false);
+      expect(await countRows(orm, DayAccommodations, { id: acc.id })).toBe(1);
+
+      expect((await svc.remove(String(rooms[1].id), String(trip.id))).accommodationDeleted).toBe(true);
+      expect(await countRows(orm, DayAccommodations, { id: acc.id })).toBe(0);
     });
 
     it('RESV-SVC-012: returns the empty shape when the reservation is missing', async () => {
@@ -800,6 +817,41 @@ describe('ReservationsService (DI-native, real SQL)', () => {
       expect(await findRow(orm, Reservations, { id: res.id })).toMatchObject({ title: 'Old' });
       expect(await findRow(orm, BudgetItems, { id: item.id })).toMatchObject({ total_price: 100 });
       expect(broadcast).not.toHaveBeenCalled();
+    });
+
+    it('RESV-TX-009: a price added on an edit keeps the currency it was quoted in, at a rate frozen now (#2525)', async () => {
+      const { trip } = ownerTrip();
+      const res = createReservation(testDb, trip.id, { title: 'Hotel', type: 'other' });
+      const current = (await svc.getReservation(String(res.id), String(trip.id)))!;
+      budget.freezeForeignRate.mockImplementation(async (_tripId: unknown, data: { exchange_rate?: number }) => { data.exchange_rate = 1.17; });
+      budget.linkBudgetItemToReservation.mockReturnValue({ id: 9 });
+
+      await svc.updateWithCost(String(res.id), String(trip.id), {} as never, current, { total_price: 801.76, currency: 'USD', exchange_rate: 99 });
+
+      // Without the currency 801.76 dollars were booked as 801.76 of the trip's own.
+      expect(budget.linkBudgetItemToReservation).toHaveBeenCalledWith(String(trip.id), res.id, expect.objectContaining({ total_price: 801.76, currency: 'USD', exchange_rate: 1.17 }));
+    });
+
+    it('RESV-TX-010: re-pricing a linked cost moves its currency only when the currency is another one', async () => {
+      const { trip, res, item } = await linkedItem({ total_price: 100 });
+      await updateRows(orm, BudgetItems, { id: item.id }, { currency: 'USD', exchange_rate: 1.1 });
+      const current = (await svc.getReservation(String(res.id), String(trip.id)))!;
+      budget.freezeForeignRate.mockImplementation(async (_tripId: unknown, data: { exchange_rate?: number }) => { data.exchange_rate = 1.17; });
+      budget.updateBudgetItem.mockReturnValue({ id: item.id });
+      const written = () => budget.updateBudgetItem.mock.calls.at(-1)?.[2];
+
+      // Same currency: the frozen 1.1 stays, or saving the booking again would move money.
+      await svc.updateWithCost(String(res.id), String(trip.id), {} as never, current, { total_price: 120, currency: 'usd' });
+      expect(written()).toMatchObject({ total_price: 120 });
+      expect(written()).not.toHaveProperty('exchange_rate');
+
+      await svc.updateWithCost(String(res.id), String(trip.id), {} as never, current, { total_price: 90, currency: 'CHF' });
+      expect(written()).toMatchObject({ total_price: 90, currency: 'CHF', exchange_rate: 1.17 });
+
+      // No rate to be had: unfrozen, not the dollar's rate on a franc amount.
+      budget.freezeForeignRate.mockResolvedValue(undefined);
+      await svc.updateWithCost(String(res.id), String(trip.id), {} as never, current, { total_price: 90, currency: 'CHF' });
+      expect(written()).toMatchObject({ currency: 'CHF', exchange_rate: 1 });
     });
 
     it('RESV-TX-002: updateWithCost hands the cost events back instead of sending them inside the write', async () => {
