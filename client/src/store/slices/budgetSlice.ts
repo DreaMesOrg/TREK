@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '../../types'
 import { withFallbackFx } from '../../hooks/useExchangeRates'
 import { notify } from '../notify'
 import { orderBudgetByCategories } from './budgetOrder'
+import { putRowBack } from './rollback'
 
 type SetState = StoreApi<TripStoreState>['setState']
 type GetState = StoreApi<TripStoreState>['getState']
@@ -79,7 +80,7 @@ export const createBudgetSlice = (set: SetState, get: GetState): BudgetSlice => 
     try {
       await budgetRepo.delete(tripId, id)
     } catch (err: unknown) {
-      set({ budgetItems: prev })
+      set(state => ({ budgetItems: putRowBack(state.budgetItems, prev, id) }))
       throw new Error(getApiErrorMessage(err, 'Error deleting budget item'))
     }
   },

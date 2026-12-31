@@ -51,8 +51,7 @@ export const createReservationsSlice = (set: SetState, get: GetState): Reservati
   },
 
   toggleReservationStatus: async (tripId, id) => {
-    const prev = get().reservations
-    const current = prev.find(r => r.id === id)
+    const current = get().reservations.find(r => r.id === id)
     if (!current) return
     const newStatus: 'pending' | 'confirmed' = current.status === 'confirmed' ? 'pending' : 'confirmed'
     set(state => ({
@@ -63,7 +62,9 @@ export const createReservationsSlice = (set: SetState, get: GetState): Reservati
     } catch (err: unknown) {
       // Roll back the optimistic toggle and surface the failure so the caller's
       // catch can notify the user — without it the status silently snaps back.
-      set({ reservations: prev })
+      set(state => ({
+        reservations: state.reservations.map(r => r.id === id ? { ...r, status: current.status } : r)
+      }))
       throw new Error(getApiErrorMessage(err, 'Error updating reservation'))
     }
   },

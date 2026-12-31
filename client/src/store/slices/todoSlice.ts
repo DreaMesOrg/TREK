@@ -5,6 +5,7 @@ import type { TodoItem } from '../../types'
 import type { TodoCreateItemRequest, TodoUpdateItemRequest } from '@trek/shared'
 import { getApiErrorMessage } from '../../types'
 import { notify } from '../notify'
+import { putOrderBack, putRowBack } from './rollback'
 
 type SetState = StoreApi<TripStoreState>['setState']
 type GetState = StoreApi<TripStoreState>['getState']
@@ -46,7 +47,7 @@ export const createTodoSlice = (set: SetState, get: GetState): TodoSlice => ({
     try {
       await todoRepo.delete(tripId, id)
     } catch (err: unknown) {
-      set({ todoItems: prev })
+      set(state => ({ todoItems: putRowBack(state.todoItems, prev, id) }))
       throw new Error(getApiErrorMessage(err, 'Error deleting todo'))
     }
   },
@@ -87,7 +88,7 @@ export const createTodoSlice = (set: SetState, get: GetState): TodoSlice => ({
     try {
       await todoRepo.reorder(tripId, orderedIds)
     } catch (err: unknown) {
-      set({ todoItems: prev })
+      set(state => ({ todoItems: putOrderBack(state.todoItems, prev, 'sort_order') }))
       notify(getApiErrorMessage(err, 'Error reordering todos'), 'error')
     }
   },

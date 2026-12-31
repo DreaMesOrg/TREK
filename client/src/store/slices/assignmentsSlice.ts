@@ -5,6 +5,7 @@ import { getApiErrorMessage } from '../../types'
 import { assignmentRepo, type AssignmentTimes } from '../../repo/assignmentRepo'
 import { mergeAssignmentPlace } from './placesSlice'
 import { nextTempId } from '../../sync/mutationQueue'
+import { putOrderBack, putRowBack } from './rollback'
 
 type SetState = StoreApi<TripStoreState>['setState']
 type GetState = StoreApi<TripStoreState>['getState']
@@ -156,7 +157,7 @@ export const createAssignmentsSlice = (set: SetState, get: GetState): Assignment
       set(state => ({
         assignments: {
           ...state.assignments,
-          [String(dayId)]: state.assignments[String(dayId)].map(
+          [String(dayId)]: (state.assignments[String(dayId)] || []).map(
             a => a.id === tempId ? newAssignment : a
           ),
         }
@@ -188,7 +189,7 @@ export const createAssignmentsSlice = (set: SetState, get: GetState): Assignment
       set(state => ({
         assignments: {
           ...state.assignments,
-          [String(dayId)]: state.assignments[String(dayId)].filter(a => a.id !== tempId),
+          [String(dayId)]: (state.assignments[String(dayId)] || []).filter(a => a.id !== tempId),
         }
       }))
       throw new Error(getApiErrorMessage(err, 'Error assigning place'))
@@ -196,36 +197,44 @@ export const createAssignmentsSlice = (set: SetState, get: GetState): Assignment
   },
 
   removeAssignment: async (tripId, dayId, assignmentId) => {
-    const prevAssignments = get().assignments
+    const dayKey = String(dayId)
+    const before = get().assignments[dayKey] || []
 
     set(state => ({
       assignments: {
         ...state.assignments,
-        [String(dayId)]: state.assignments[String(dayId)].filter(a => a.id !== assignmentId),
+        [dayKey]: (state.assignments[dayKey] || []).filter(a => a.id !== assignmentId),
       }
     }))
 
     try {
       await assignmentRepo.remove(tripId, Number(dayId), assignmentId)
     } catch (err: unknown) {
-      set({ assignments: prevAssignments })
+      set(state => ({
+        assignments: { ...state.assignments, [dayKey]: putRowBack(state.assignments[dayKey] || [], before, assignmentId) }
+      }))
       throw new Error(getApiErrorMessage(err, 'Error removing assignment'))
     }
   },
 
   clearDayAssignments: async (tripId, dayId) => {
-    const prevAssignments = get().assignments
-    set(state => ({ assignments: { ...state.assignments, [String(dayId)]: [] } }))
+    const dayKey = String(dayId)
+    const before = get().assignments[dayKey] || []
+    set(state => ({ assignments: { ...state.assignments, [dayKey]: [] } }))
     try {
       await assignmentRepo.clearDay(tripId, dayId)
     } catch (err: unknown) {
-      set({ assignments: prevAssignments })
+      set(state => ({
+        assignments: {
+          ...state.assignments,
+          [dayKey]: before.reduce((rows, stop) => putRowBack(rows, before, stop.id), state.assignments[dayKey] || []),
+        }
+      }))
       throw new Error(getApiErrorMessage(err, 'Error removing assignment'))
     }
   },
 
   reorderAssignments: async (tripId, dayId, orderedIds) => {
-    const prevAssignments = get().assignments
     const dayItems = get().assignments[String(dayId)] || []
     const reordered = orderedIds.map((id, idx) => {
       const item = dayItems.find(a => a.id === id)
@@ -235,31 +244,38 @@ export const createAssignmentsSlice = (set: SetState, get: GetState): Assignment
     set(state => ({
       assignments: {
         ...state.assignments,
-        [String(dayId)]: reordered,
+        // A stop the caller did not name, one that has just arrived, stays on the day.
+        [String(dayId)]: [...reordered, ...dayItems.filter(a => !orderedIds.includes(a.id))],
       }
     }))
 
     try {
       await assignmentRepo.reorder(tripId, Number(dayId), orderedIds)
     } catch (err: unknown) {
-      set({ assignments: prevAssignments })
+      set(state => ({
+        assignments: {
+          ...state.assignments,
+          [String(dayId)]: putOrderBack(state.assignments[String(dayId)] || [], dayItems, 'order_index'),
+        }
+      }))
       throw new Error(getApiErrorMessage(err, 'Error reordering'))
     }
   },
 
   moveAssignment: async (tripId, assignmentId, fromDayId, toDayId, toOrderIndex = null) => {
     const state = get()
-    const prevAssignments = state.assignments
-    const assignment = (state.assignments[String(fromDayId)] || []).find(a => a.id === assignmentId)
+    const fromBefore = state.assignments[String(fromDayId)] || []
+    const toBefore = state.assignments[String(toDayId)] || []
+    const assignment = fromBefore.find(a => a.id === assignmentId)
     if (!assignment) return
 
-    const toItems = (state.assignments[String(toDayId)] || []).slice().sort((a, b) => a.order_index - b.order_index)
+    const toItems = toBefore.slice().sort((a, b) => a.order_index - b.order_index)
     const insertAt = toOrderIndex !== null ? toOrderIndex : toItems.length
 
     const withMoved = [...toItems]
     withMoved.splice(insertAt, 0, { ...assignment, day_id: Number.parseInt(String(toDayId)) })
     // Renumber into copies. Assigning `order_index` in place would mutate the very objects
-    // still held in `prevAssignments`, so the rollback below would restore a list whose
+    // still held in `toBefore`, so the rollback below would restore a list whose
     // indices had already been overwritten — a failed move left the order wrong instead of
     // putting it back.
     const newToItems = withMoved.map((a, i) => ({ ...a, order_index: i }))
@@ -267,7 +283,7 @@ export const createAssignmentsSlice = (set: SetState, get: GetState): Assignment
     set(s => ({
       assignments: {
         ...s.assignments,
-        [String(fromDayId)]: s.assignments[String(fromDayId)].filter(a => a.id !== assignmentId),
+        [String(fromDayId)]: (s.assignments[String(fromDayId)] || []).filter(a => a.id !== assignmentId),
         [String(toDayId)]: newToItems,
       }
     }))
@@ -275,7 +291,13 @@ export const createAssignmentsSlice = (set: SetState, get: GetState): Assignment
     try {
       await assignmentRepo.move(tripId, assignment, Number(toDayId), insertAt, newToItems.map(a => a.id))
     } catch (err: unknown) {
-      set({ assignments: prevAssignments })
+      set(s => {
+        const back = { ...s.assignments }
+        const arrived = (back[String(toDayId)] || []).filter(a => a.id !== assignmentId)
+        back[String(toDayId)] = putOrderBack(arrived, toBefore, 'order_index')
+        back[String(fromDayId)] = putRowBack(back[String(fromDayId)] || [], fromBefore, assignmentId)
+        return { assignments: back }
+      })
       throw new Error(getApiErrorMessage(err, 'Error moving assignment'))
     }
   },
