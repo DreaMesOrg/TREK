@@ -43,6 +43,14 @@ export function travelOnly<T extends ShareSnapshot>(data: T, stayPlaceIds: Reado
   };
 }
 
+/**
+ * The day rows of a travel-only link. `days.notes` is the planner's own text for the
+ * day, which {@link travelOnly} leaves out with the other notes.
+ */
+export function withoutDayNotes<D extends { notes?: string | null }>(days: readonly D[]): D[] {
+  return days.map((day) => ({ ...day, notes: null }));
+}
+
 /** Without the place photos: a link to pass around without the preview images. */
 export function withoutImages<T extends ShareSnapshot>(data: T): T {
   const assignments: T['assignments'] = {};

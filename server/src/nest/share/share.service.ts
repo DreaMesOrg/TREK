@@ -26,7 +26,7 @@ import { PermissionsService } from '../permissions/permissions.service';
 import { PlacePhotoCacheService } from '../place-photos/place-photo-cache.service';
 import { QueryHelpersService } from '../query-helpers/query-helpers.service';
 import { SettingsService } from '../settings/settings.service';
-import { travelOnly, withoutImages } from './share-view.helpers';
+import { travelOnly, withoutDayNotes, withoutImages } from './share-view.helpers';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { Injectable } from '@nestjs/common';
 
@@ -507,7 +507,7 @@ export class ShareService {
       cartoApiKey,
       categories,
       permissions,
-      days,
+      days: permissions.share_travel_only ? withoutDayNotes(days) : days,
       ...view,
       accommodations,
       packing,
