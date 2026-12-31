@@ -104,6 +104,26 @@ beforeEach(() => {
   fixture = makeFixture();
 });
 
+describe('LoginPage — desktop branding', () => {
+  it('only mounts the ambient map while the desktop panel is visible', () => {
+    const width = window.innerWidth;
+    try {
+      Object.assign(window, { innerWidth: 390 });
+      renderPage();
+      expect(screen.queryByTestId('login-world')).toBeNull();
+      Object.assign(window, { innerWidth: 1024 });
+      fireEvent.resize(window);
+      expect(screen.getByTestId('login-world')).toHaveAttribute('data-variant', 'ambient');
+      Object.assign(window, { innerWidth: 390 });
+      fireEvent.resize(window);
+      expect(screen.queryByTestId('login-world')).toBeNull();
+    } finally {
+      Object.assign(window, { innerWidth: width });
+      fireEvent.resize(window);
+    }
+  });
+});
+
 describe('LoginPage — takeoff', () => {
   it('FE-LOGIN-WIRE-001: replaces the form with the takeoff world and the tagline', () => {
     fixture.showTakeoff = true;
@@ -119,7 +139,7 @@ describe('LoginPage — takeoff', () => {
 describe('LoginPage — language switcher', () => {
   it('FE-LOGIN-WIRE-002: the globe button toggles the dropdown without closing it again', () => {
     renderPage();
-    const button = screen.getByRole('button', { name: 'Change language' });
+    const button = screen.getByRole('button', { name: /Change language$/ });
 
     expect(button).toHaveAttribute('aria-expanded', 'false');
     expect(button).toHaveTextContent('English');
@@ -133,7 +153,7 @@ describe('LoginPage — language switcher', () => {
   it('FE-LOGIN-WIRE-003: the globe button reacts to hover', () => {
     renderPage();
     const { before, hovered, after } = hoverRoundTrip(
-      screen.getByRole('button', { name: 'Change language' }),
+      screen.getByRole('button', { name: /Change language$/ }),
       'background',
     );
 
@@ -145,14 +165,14 @@ describe('LoginPage — language switcher', () => {
     seedStore(useSettingsStore, { settings: { language: 'xx' } });
     renderPage();
 
-    expect(screen.getByRole('button', { name: 'Change language' })).toHaveTextContent('XX');
+    expect(screen.getByRole('button', { name: /Change language$/ })).toHaveTextContent('XX');
   });
 
   it('FE-LOGIN-WIRE-004: the open dropdown lists every language and marks the active one', () => {
     fixture.langDropdownOpen = true;
     renderPage();
 
-    expect(screen.getByRole('button', { name: 'Change language' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Change language$/ })).toHaveAttribute('aria-expanded', 'true');
     const options = screen.getAllByRole('option');
     expect(options).toHaveLength(SUPPORTED_LANGUAGES.length);
     expect(screen.getByRole('option', { name: 'Deutsch' })).toHaveAttribute('aria-selected', 'false');
@@ -247,8 +267,10 @@ describe('LoginPage — password form', () => {
     const input = screen.getByPlaceholderText(PASSWORD_PLACEHOLDER);
     expect(input).toHaveAttribute('type', 'password');
 
-    const buttons = screen.getAllByRole('button');
-    const toggle = buttons.find((b) => b.getAttribute('type') === 'button' && b.querySelector('svg') && b.style.insetInlineEnd === '12px')!;
+    expect(screen.getByRole('main')).toContainElement(screen.getByRole('heading', { level: 1 }));
+    expect(screen.getByLabelText('Password')).toBe(input);
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username');
+    const toggle = screen.getByRole('button', { name: 'Show password', pressed: false });
     fireEvent.click(toggle);
 
     const updater = vi.mocked(fixture.setShowPassword).mock.calls[0][0] as (v: boolean) => boolean;

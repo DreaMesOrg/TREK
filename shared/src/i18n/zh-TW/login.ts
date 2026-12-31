@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': '歡迎回來',
   'login.signingIn': '登入中…',
   'login.signIn': '登入',
+  'login.showPassword': '顯示密碼',
   'login.createAdmin': '建立管理員賬戶',
   'login.createAdminHint': '為 TREK 設定第一個管理員賬戶。',
   'login.setNewPassword': '設定新密碼',

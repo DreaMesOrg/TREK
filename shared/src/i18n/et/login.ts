@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Tere tulemast tagasi',
   'login.signingIn': 'Sisselogimine…',
   'login.signIn': 'Logi sisse',
+  'login.showPassword': 'Näita parooli',
   'login.createAdmin': 'Loo administraatorikonto',
   'login.createAdminHint': 'Loo TREKi esimene administraatorikonto.',
   'login.setNewPassword': 'Määra uus parool',

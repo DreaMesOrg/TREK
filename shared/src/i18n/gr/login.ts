@@ -9,6 +9,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Καλώς ήρθατε πίσω',
   'login.signingIn': 'Σύνδεση…',
   'login.signIn': 'Σύνδεση',
+  'login.showPassword': 'Εμφάνιση κωδικού',
   'login.createAdmin': 'Δημιουργία Λογαριασμού Διαχειριστή',
   'login.createAdminHint': 'Ρυθμίστε τον πρώτο λογαριασμό διαχειριστή για το TREK.',
   'login.setNewPassword': 'Ορισμός Νέου Κωδικού',

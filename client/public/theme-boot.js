@@ -10,6 +10,21 @@
  * It must never throw — any failure silently falls back to the default look.
  */
 (function () {
+  // iOS zooms the page into any focused field set below 16px, and leaves it
+  // zoomed. maximum-scale stops that, while Safari still lets the reader pinch.
+  // Other browsers would take the pinch away for it, so only iOS gets it. A Mac
+  // with a touch screen is an iPad, see src/utils/iosDevice.ts.
+  try {
+    var ios = /iPad|iPhone|iPod/.test(navigator.userAgent)
+      || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    var viewport = document.querySelector('meta[name="viewport"]');
+    if (ios && viewport) viewport.content += ', maximum-scale=1.0';
+  } catch (e) {
+    /* never block boot */
+  }
+})();
+
+(function () {
   try {
     var raw = localStorage.getItem('trek_appearance');
     if (!raw) return;

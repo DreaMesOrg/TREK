@@ -284,6 +284,8 @@ export default function JourneyPublicPage() {
                         <div className={`relative h-64 w-full ${photos[0].media_type === 'video' ? 'bg-black' : ''}`}>
                           {!posterlessVideo(photos[0]) && (
                             <img
+                              loading="lazy"
+                              decoding="async"
                               src={photoUrl(photos[0], token!, photos[0].media_type === 'video' ? 'thumbnail' : 'original')}
                               className={`h-full w-full ${photos[0].media_type === 'video' ? 'object-contain' : 'object-cover'
                                 }`}
@@ -336,6 +338,8 @@ export default function JourneyPublicPage() {
                           >
                             {!posterlessVideo(p) && (
                               <img
+                                loading="lazy"
+                                decoding="async"
                                 src={photoUrl(p, token!, 'thumbnail')}
                                 alt=""
                                 className={`h-full w-full ${p.media_type === 'video' ? 'object-contain' : 'object-cover'
@@ -366,6 +370,8 @@ export default function JourneyPublicPage() {
                             <ClipTile />
                           ) : (
                             <img
+                              loading="lazy"
+                              decoding="async"
                               src={photoUrl(photos[0], token!, 'thumbnail')}
                               alt=""
                               className={`h-full w-full ${photos[0].media_type === 'video' ? 'object-contain bg-black' : 'object-cover'
@@ -383,6 +389,8 @@ export default function JourneyPublicPage() {
                               <ClipTile />
                             ) : (
                               <img
+                                loading="lazy"
+                                decoding="async"
                                 src={photoUrl(photos[1], token!, 'thumbnail')}
                                 alt=""
                                 className={`h-full w-full ${photos[1].media_type === 'video' ? 'object-contain bg-black' : 'object-cover'
@@ -399,6 +407,8 @@ export default function JourneyPublicPage() {
                               <ClipTile />
                             ) : (
                               <img
+                                loading="lazy"
+                                decoding="async"
                                 src={photoUrl(photos[2], token!, 'thumbnail')}
                                 alt=""
                                 className={`h-full w-full ${photos[2].media_type === 'video' ? 'object-contain bg-black' : 'object-cover'
@@ -575,13 +585,14 @@ export default function JourneyPublicPage() {
             <ClipTile />
           ) : (
             <img
+              loading="lazy"
+              decoding="async"
               src={photoUrl(photo, token!, 'thumbnail')}
               className={`h-full w-full transition-transform hover:scale-105 ${photo.media_type === 'video'
                 ? 'object-contain bg-black'
                 : 'object-cover'
                 }`}
               alt=""
-              loading="lazy"
             />
           )}
           {photo.media_type === 'video' && (
@@ -609,7 +620,7 @@ export default function JourneyPublicPage() {
   const floatingSwitch = isMobile && view === 'timeline' && perms.share_timeline && perms.share_map;
 
   return (
-    <div className="flex min-h-screen flex-col bg-surface-secondary" style={{ fontFamily: 'var(--font-system)' }}>
+    <div role="main" className="flex min-h-screen flex-col bg-surface-secondary" style={{ fontFamily: 'var(--font-system)' }}>
       <SharedTopBar title={journey.title} locale={locale} langOpen={showLangPicker} onLangOpenChange={setShowLangPicker} />
       <div className={`${PAGE_WIDTH} pt-5`}>
         <SharedHero
