@@ -165,12 +165,12 @@ export class JourneyContributorsRepository extends TrekRepository<JourneyContrib
 
   /**
    * JG118 — `updateContributorRole`: `UPDATE journey_contributors SET role = ?
-   * WHERE journey_id = ? AND user_id = ?`. Built for Task 2 (not called from
-   * Part A). Preserves the pre-existing gap R5 names (no guard against
-   * writing `role = 'owner'` through this path) — flagged, not fixed.
+   * WHERE journey_id = ? AND user_id = ? AND role != 'owner'`, the same owner
+   * guard {@link deleteNonOwner} carries. Which roles may be written is the
+   * service's rule (editor or viewer).
    */
   async updateRole(journeyId: number, userId: number, role: string): Promise<void> {
-    await this.nativeUpdate({ journey: journeyId, user: userId }, { role });
+    await this.nativeUpdate({ journey: journeyId, user: userId, role: { $ne: 'owner' } }, { role });
   }
 
   /**

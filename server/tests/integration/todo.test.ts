@@ -290,4 +290,58 @@ describe('Todo category assignees', () => {
     expect(res.status).toBe(200);
     expect(res.body.assignees).toHaveLength(0);
   });
+
+  it('TODO-016: a category with a literal % in its name is taken as it stands', async () => {
+    const { user } = createUser(testDb);
+    const trip = createTrip(testDb, user.id);
+    const res = await request(app)
+      .put(`/api/trips/${trip.id}/todo/category-assignees/${encodeURIComponent('50% deposit')}`)
+      .set('Cookie', authCookie(user.id))
+      .send({ user_ids: [user.id] });
+    expect(res.status).toBe(200);
+
+    const list = await request(app)
+      .get(`/api/trips/${trip.id}/todo/category-assignees`)
+      .set('Cookie', authCookie(user.id));
+    expect(Object.keys(list.body.assignees)).toEqual(['50% deposit']);
+  });
+});
+
+describe('Todo assignee and category edits', () => {
+  it('TODO-017: a task cannot be handed to somebody who is not on the trip', async () => {
+    const { user: owner } = createUser(testDb);
+    const { user: stranger } = createUser(testDb);
+    const trip = createTrip(testDb, owner.id);
+    const url = `/api/trips/${trip.id}/todo`;
+    const cookie = authCookie(owner.id);
+
+    // The due reminder goes to the assignee and names the trip and the task.
+    const refused = await request(app)
+      .post(url)
+      .set('Cookie', cookie)
+      .send({ name: 'Visa', assigned_user_id: stranger.id });
+    expect(refused.status).toBe(400);
+    expect((await request(app).get(url).set('Cookie', cookie)).body.items).toEqual([]);
+
+    const mine = await request(app).post(url).set('Cookie', cookie).send({ name: 'Visa', assigned_user_id: owner.id });
+    expect(mine.status).toBe(201);
+    const moved = await request(app)
+      .put(`${url}/${mine.body.item.id}`)
+      .set('Cookie', cookie)
+      .send({ assigned_user_id: stranger.id });
+    expect(moved.status).toBe(400);
+  });
+
+  it('TODO-018: picking "No category" clears the category, and leaving it out keeps it', async () => {
+    const { user } = createUser(testDb);
+    const trip = createTrip(testDb, user.id);
+    const url = `/api/trips/${trip.id}/todo`;
+    const cookie = authCookie(user.id);
+    const { body } = await request(app).post(url).set('Cookie', cookie).send({ name: 'Visa', category: 'Papers' });
+
+    const renamed = await request(app).put(`${url}/${body.item.id}`).set('Cookie', cookie).send({ name: 'E-visa' });
+    expect(renamed.body.item.category).toBe('Papers');
+    const cleared = await request(app).put(`${url}/${body.item.id}`).set('Cookie', cookie).send({ category: null });
+    expect(cleared.body.item).toMatchObject({ name: 'E-visa', category: null });
+  });
 });

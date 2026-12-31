@@ -50,6 +50,7 @@ import { NotFoundError, ValidationError } from '../common/domain-errors';
 import { UnitOfWork } from '../database/unit-of-work';
 import { legacyBoundIntegerText } from '../common/row-id';
 import { appClock } from '../common/timezoneService';
+import { copiedBookingMetadata } from './trip-copy-bookings';
 import { assertTripSpan } from './trips.helpers';
 
 interface CreateTripData {
@@ -166,16 +167,9 @@ export class TripsService {
     private readonly settings: SettingsService,
   ) {}
 
-  // Plan 3c Task 7: the raw better-sqlite3 handle used to back `remove`'s
-  // TP32/TP33 (journey_entries) — converted by Plan 3g Task 4 onto
-  // `JourneyEntriesRepository` below. Every method in this file
-  // reads/writes through `tripsRepo`/`daysRepo`/`journeyEntriesRepo` (or a
-  // sibling repository reached the same way `TripsService.canAccessTrip`/
-  // `.isOwner` already did since Task 0b: `this.em.getRepository(...)`, not
-  // a constructor parameter — the shared per-request `EntityManager`
-  // caches repositories, so this is the same instance a hand-constructed
-  // test spies on). Plan 4 Task 4 dropped the dead `DatabaseService`
-  // injection and this `get db()` getter with it.
+  // Repositories come from `this.em.getRepository(...)`, not constructor
+  // parameters: the per-request `EntityManager` caches them, so this is the
+  // same instance a hand-constructed test spies on.
 
   private get tripsRepo() {
     return this.em.getRepository(Trips);
@@ -666,6 +660,7 @@ export class TripsService {
       for (const d of oldDays) {
         const newDayId = await this.daysRepo.insertDayCopy({ // TP39
           trip_id: newTripId, day_number: d.day_number, date: d.date, notes: d.notes, title: d.title,
+          default_transport_mode: d.default_transport_mode,
         });
         dayMap.set(d.id, newDayId);
       }
@@ -682,7 +677,7 @@ export class TripsService {
           google_place_id: p.google_place_id, google_ftid: p.google_ftid, website: p.website, phone: p.phone,
           transport_mode: p.transport_mode, osm_id: p.osm_id, amap_poi_id: p.amap_poi_id,
           route_geometry: p.route_geometry, route_color: p.route_color, stop_type: p.stop_type,
-          fill_percent: p.fill_percent,
+          fill_percent: p.fill_percent, source: p.source, email: p.email, opening_hours: p.opening_hours,
         });
         placeMap.set(p.id, newPlaceId);
       }
@@ -757,6 +752,7 @@ export class TripsService {
             reservation_status: a.reservation_status, reservation_notes: a.reservation_notes,
             reservation_datetime: a.reservation_datetime, assignment_time: a.assignment_time,
             assignment_end_time: a.assignment_end_time, end_day: a.end_day ?? 0, tour_stage_key: a.tour_stage_key,
+            leg_transport_mode: a.leg_transport_mode, incoming_leg_transport_mode: a.incoming_leg_transport_mode, route_excluded: a.route_excluded,
           });
           assignmentMap.set(a.id, newAssignmentId);
         }
@@ -789,10 +785,11 @@ export class TripsService {
       const oldAccom = await this.dayAccommodationsRepo.listAllForTrip(Number(sourceTripId)); // TP55
       const accomMap = new Map<number, number>();
       for (const a of oldAccom) {
-        const newPlaceId = a.place_id != null ? placeMap.get(a.place_id) : undefined;
+        // A stay whose place was deleted has none; it is still a booked night of the copy.
+        const newPlaceId = a.place_id != null ? placeMap.get(a.place_id) : null;
         const newStartDay = dayMap.get(a.start_day_id);
         const newEndDay = dayMap.get(a.end_day_id);
-        if (newPlaceId && newStartDay && newEndDay) {
+        if (newPlaceId !== undefined && newStartDay && newEndDay) {
           const newAccomId = await this.dayAccommodationsRepo.insertStay({ // TP56
             trip_id: newTripId, place_id: newPlaceId, start_day_id: newStartDay, end_day_id: newEndDay,
             check_in: a.check_in, check_in_end: a.check_in_end, check_out: a.check_out, confirmation: a.confirmation, notes: a.notes,
@@ -837,10 +834,11 @@ export class TripsService {
           // ingest_state travels with the copy: a staged booking must not turn
           // 'live' just because the trip was duplicated, or it lands in the
           // duplicate's public feed.
-          metadata: r.metadata, day_plan_position: r.day_plan_position, needs_review: r.needs_review ?? 0, ingest_state: r.ingest_state ?? 'live',
+          metadata: copiedBookingMetadata(r.metadata, r.id, dayMap), day_plan_position: r.day_plan_position, needs_review: r.needs_review ?? 0, ingest_state: r.ingest_state ?? 'live',
         }); // TP59
         reservationMap.set(r.id, newReservationId);
       }
+      await this.reservations.copyRoutes({ source: Number(sourceTripId), copy: newTripId, bookings: reservationMap, days: dayMap });
 
       // TP62/TP64 — Plan 3e Task 2, converted. Read up front: which expenses
       // involve someone the copy will not have decides how each one is copied.
@@ -870,6 +868,7 @@ export class TripsService {
           persons: planningOnly && hasSplitRows.has(b.id) ? null : b.persons, days: b.days,
           note: b.note, sort_order: b.sort_order,
           reservation_id: b.reservation_id ? (reservationMap.get(b.reservation_id) ?? null) : null,
+          place_id: b.place_id ? (placeMap.get(b.place_id) ?? null) : null,
           currency: b.currency, exchange_rate: b.exchange_rate ?? 1, expense_date: b.expense_date,
           ticket_json: planningOnly ? null : b.ticket_json,
           paid_by_user_id: b.paid_by_user_id === newOwnerId ? b.paid_by_user_id : null,
@@ -915,6 +914,7 @@ export class TripsService {
         // TP69 — Plan 3e Task 3, converted.
         await this.packingItemsRepo.insertCopy({
           trip_id: newTripId, name: p.name, category: p.category, sort_order: p.sort_order, weight_grams: p.weight_grams,
+          quantity: p.quantity,
           bag_id: p.bag_id ? (bagMap.get(p.bag_id) ?? null) : null,
           is_private: isPrivate, owner_id: isPrivate ? newOwnerId : null,
         });
@@ -925,7 +925,7 @@ export class TripsService {
         const newDayId = dayMap.get(n.day_id);
         if (newDayId) {
           await this.dayNotesRepo.insertNoteCopy({ // TP71
-            day_id: newDayId, trip_id: newTripId, text: n.text, time: n.time, icon: n.icon, sort_order: n.sort_order,
+            day_id: newDayId, trip_id: newTripId, text: n.text, time: n.time, icon: n.icon, sort_order: n.sort_order, color: n.color,
           });
         }
       }

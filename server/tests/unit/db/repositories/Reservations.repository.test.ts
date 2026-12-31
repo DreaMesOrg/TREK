@@ -174,11 +174,7 @@ describe('ReservationsRepository — CL2 (listForCalendar)', () => {
     expect(typed).toEqual(legacy);
   });
 
-  // Inventory §18.2's documented, unfixed hole: `stay_first_reservation_id`'s
-  // correlated MIN(r2.id) is NOT filtered by RV1, so a staged sibling booking
-  // with a LOWER id than the live one still wins the slot. Parity keeps it —
-  // pinned by name so nobody "fixes" it silently in a later change.
-  it('CAL-CL2-HOLE-001: a staged sibling with a lower id wins stay_first_reservation_id over the live booking (documented, unfixed)', async () => {
+  it('CAL-CL2-002: a staged sibling with a lower id does not take stay_first_reservation_id from the live booking', async () => {
     const { user } = createUser(testDb);
     const trip = createTrip(testDb, user.id, { start_date: '2026-06-01', end_date: '2026-06-05' });
     const place = createPlace(testDb, trip.id);
@@ -193,10 +189,9 @@ describe('ReservationsRepository — CL2 (listForCalendar)', () => {
     const typed = await reservationsRepo.listForCalendar(trip.id);
     const liveRow = typed.find((r) => r.id === liveSecond.id);
 
-    // The visible (live) row reports the STAGED sibling's id as the "first
-    // reservation" for its own stay — that is the hole, reproduced exactly.
-    expect(liveRow?.stay_first_reservation_id).toBe(stagedFirst.id);
-    expect(liveRow?.stay_first_reservation_id).not.toBe(liveSecond.id);
+    // The calendar hangs the stay's details on its first booking; one still waiting for
+    // review is not on the calendar at all, so the live one has to be that booking.
+    expect(liveRow?.stay_first_reservation_id).toBe(liveSecond.id);
   });
 });
 

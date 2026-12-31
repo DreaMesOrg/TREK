@@ -30,7 +30,7 @@ import { ReservationsService } from '../../../src/nest/reservations/reservations
 import { ReservationsReadService } from '../../../src/nest/reservations/reservations-read.service';
 import { BudgetService } from '../../../src/nest/budget/budget.service';
 import { ExchangeRatesService } from '../../../src/nest/budget/exchange-rates.service';
-import { CalendarService, foldICS } from '../../../src/nest/calendar/calendar.service';
+import { CalendarService, foldICS, mergeTimezones } from '../../../src/nest/calendar/calendar.service';
 import { CalendarModule } from '../../../src/nest/calendar/calendar.module';
 import { expectRegisteredProvider } from '../../helpers/module-providers';
 import { notificationsStub } from '../../helpers/notifications';
@@ -433,12 +433,64 @@ describe('exportICS', () => {
       expect(ics).toContain('DTSTART;TZID=Europe/Berlin:20250602T234000\r\nDTEND;TZID=Europe/Berlin:20250603T002500\r\n');
     });
 
+    it('CAL-2641g: an end clock before the start is the following night, not a stop that ends before it begins', async () => {
+      const ics = await timedStop({}, { assignment_time: '22:00', assignment_end_time: '02:00' });
+
+      expect(ics).toContain('DTSTART;TZID=Europe/Berlin:20250602T220000\r\nDTEND;TZID=Europe/Berlin:20250603T020000\r\n');
+    });
+
     it.each([null, 0])('CAL-2641f: without a usable duration (%s) no end is invented', async (duration) => {
       const ics = await timedStop({ place_time: '18:00', end_time: null, duration_minutes: duration });
 
       expect(ics).toContain('DTSTART;TZID=Europe/Berlin:20250602T180000');
       expect(ics).not.toContain('DTEND;TZID=');
     });
+  });
+
+  it('CAL-012: a booking whose end is a bare clock before its start ends the next day', async () => {
+    const { user } = createUser(testDb);
+    const trip = createTrip(testDb, user.id, { title: 'Night Out' });
+    const reservation = createReservation(testDb, trip.id, { title: 'Opera', type: 'event' });
+    await updateRows(orm, Reservations, { id: reservation.id }, { reservation_time: '2025-06-02T22:00', reservation_end_time: '01:30' });
+
+    const { ics } = await svc.exportICS(trip.id);
+
+    expect(ics).toContain('DTSTART:20250602T220000\r\nDTEND:20250603T013000\r\n');
+  });
+
+  it('CAL-013: an offset an importer left on a clock does not make the line unreadable', async () => {
+    const { user } = createUser(testDb);
+    const trip = createTrip(testDb, user.id, { title: 'Offsets' });
+    const reservation = createReservation(testDb, trip.id, { title: 'Guided Walk', type: 'activity' });
+    await updateRows(orm, Reservations, { id: reservation.id }, { reservation_time: '2025-06-02T09:00+02:00', reservation_end_time: '11:00+02:00' });
+
+    const { ics } = await svc.exportICS(trip.id);
+
+    expect(ics).toContain('DTSTART:20250602T090000\r\nDTEND:20250602T110000\r\n');
+  });
+
+  it('CAL-014: trips in different years share one VTIMEZONE that knows the offset changes of both', async () => {
+    const { user } = createUser(testDb);
+    const berlinStop = async (date: string) => {
+      const trip = createTrip(testDb, user.id, { title: date });
+      const day = createDay(testDb, trip.id, { date });
+      const place = createPlace(testDb, trip.id, { name: 'Cafe', lat: 52.52, lng: 13.405 });
+      const stop = createDayAssignment(testDb, day.id, place.id);
+      await updateRows(orm, DayAssignments, { id: stop.id }, { assignment_time: '09:00' });
+      return svc.buildTripCalendar(trip.id);
+    };
+    const winter = await berlinStop('2025-01-10');
+    const summer = await berlinStop('2026-07-10');
+    // Its own block ends with 2025, on winter time: a July 2026 stop read an hour off.
+    expect(winter.timezones.get('Europe/Berlin')).not.toContain('DTSTART:20260329T020000');
+
+    const merged = mergeTimezones([winter, summer]);
+
+    expect(merged).toHaveLength(1);
+    expect(merged[0]).toContain('DTSTART:20250330T020000');
+    expect(merged[0]).toContain('DTSTART:20260329T020000');
+    // A single trip's block is handed on as it was built.
+    expect(mergeTimezones([winter])).toEqual([...winter.timezones.values()]);
   });
 
   it('CAL-011: a reservation_time with seconds is kept as is and a date-only end time emits no DTEND', async () => {

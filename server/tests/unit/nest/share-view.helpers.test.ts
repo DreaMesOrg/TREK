@@ -1,4 +1,9 @@
-import { isTravelBooking, travelOnly, withoutImages } from '../../../src/nest/share/share-view.helpers';
+import {
+  isTravelBooking,
+  travelOnly,
+  withoutDayNotes,
+  withoutImages,
+} from '../../../src/nest/share/share-view.helpers';
 
 import { describe, it, expect } from 'vitest';
 
@@ -30,6 +35,12 @@ describe('share view helpers (#1712)', () => {
     expect(out.dayNotes).toEqual({});
     expect(out.places.map((p) => p.id)).toEqual([20]);
     expect(out.reservations.map((r) => r.type)).toEqual(['flight', 'hotel', 'cable_car']);
+  });
+
+  it("SHARE-VIEW-002b: travel only takes the planner's own text off the days", () => {
+    expect(withoutDayNotes([{ id: 1, title: 'Rome', notes: 'Museum at nine' }])).toEqual([
+      { id: 1, title: 'Rome', notes: null },
+    ]);
   });
 
   it('SHARE-VIEW-003: without images clears every photo and leaves the rest alone', () => {

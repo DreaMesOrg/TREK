@@ -542,6 +542,10 @@ export class DayAssignmentsRepository extends TrekRepository<DayAssignments> {
     end_day: number;
     /** MDT-02: the copied tour keeps its stops' keys, so a day holding one of its stages keeps holding it. */
     tour_stage_key?: string | null;
+    /** How the traveller gets to and from the stop, and whether the day's route skips it. */
+    leg_transport_mode?: string | null;
+    incoming_leg_transport_mode?: string | null;
+    route_excluded?: number;
   }): Promise<number> {
     return await this.insert({
       day: input.day_id,
@@ -555,6 +559,9 @@ export class DayAssignmentsRepository extends TrekRepository<DayAssignments> {
       assignment_end_time: input.assignment_end_time,
       end_day: input.end_day,
       tour_stage_key: input.tour_stage_key ?? null,
+      leg_transport_mode: input.leg_transport_mode ?? null,
+      incoming_leg_transport_mode: input.incoming_leg_transport_mode ?? null,
+      route_excluded: input.route_excluded ?? 0,
     });
   }
 

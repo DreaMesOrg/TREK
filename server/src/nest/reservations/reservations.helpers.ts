@@ -1,4 +1,5 @@
 import type { ReservationEndpointRow } from '../../db/repositories/ReservationEndpoints.repository';
+import { NOT_FROZEN_RATE } from '../budget/budget.contract';
 import type { EndpointInput, ReservationEndpoint } from './reservations.service';
 
 /**
@@ -57,4 +58,28 @@ export function endpointRows(reservationId: number, endpoints: EndpointInput[]) 
     local_time: e.local_time ?? null,
     local_date: e.local_date ?? null,
   }));
+}
+
+/**
+ * What a booking's price writes onto its cost: the amount, and the currency it was
+ * quoted in with the rate frozen for it (#2525). An entry without a currency says
+ * nothing about it, so a cost that already has one keeps it.
+ */
+export function quotedCost(entry: { total_price?: number; currency?: string | null; exchange_rate?: number }) {
+  return {
+    total_price: entry.total_price!,
+    ...(entry.currency ? { currency: entry.currency } : {}),
+    ...(entry.exchange_rate != null ? { exchange_rate: entry.exchange_rate } : {}),
+  };
+}
+
+/**
+ * The same for a cost the booking already has. A price in the currency it is stored in
+ * keeps the rate it was frozen at, so saving the booking again never moves money; one in
+ * another currency takes that currency's rate, or counts as unfrozen when there is none.
+ */
+export function requotedCost(entry: Parameters<typeof quotedCost>[0], storedCurrency: string | null | undefined) {
+  const { total_price, currency, exchange_rate } = quotedCost(entry);
+  if (!currency || currency === (storedCurrency ?? '').toUpperCase()) return { total_price };
+  return { total_price, currency, exchange_rate: exchange_rate ?? NOT_FROZEN_RATE };
 }

@@ -865,13 +865,21 @@ export class AccommodationsService {
       // Sync check-in/out/confirmation to every linked reservation (AC37/AC38). The
       // booking form lets more than one hotel booking point at the same block and there
       // is no unique constraint on reservations.accommodation_id, so a single .get()
-      // would silently leave the others on the old times.
+      // would silently leave the others on the old times. A time this write cleared
+      // goes from the booking too: left there it kept showing on the booking card, and
+      // the booking's next save copied it back onto the stay.
+      const times = [
+        ['check_in_time', newCheckIn, fields.check_in],
+        ['check_in_end_time', newCheckInEnd, fields.check_in_end],
+        ['check_out_time', newCheckOut, fields.check_out],
+      ] as const;
       const linkedRes = await this.reservationsRepo.listIdMetadataByStay(existing.id);
       for (const res of linkedRes) {
         const meta = decodeJson(RESERVATION_METADATA, res.metadata, `reservation ${res.id}`);
-        if (newCheckIn) meta.check_in_time = newCheckIn;
-        if (newCheckInEnd) meta.check_in_end_time = newCheckInEnd;
-        if (newCheckOut) meta.check_out_time = newCheckOut;
+        for (const [key, value, sent] of times) {
+          if (value) meta[key] = value;
+          else if (sent !== undefined) delete meta[key];
+        }
         await this.syncLinkedReservation(res.id, encodeJson(RESERVATION_METADATA, meta), newConfirmation || null);
       }
       return moved;

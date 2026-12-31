@@ -5,6 +5,7 @@ import type { TripStoreState } from '../tripStore'
 import type { DayNote } from '../../types'
 import { getApiErrorMessage } from '../../types'
 import { nextTempId } from '../../sync/mutationQueue'
+import { putRowBack } from './rollback'
 
 type SetState = StoreApi<TripStoreState>['setState']
 type GetState = StoreApi<TripStoreState>['getState']
@@ -87,7 +88,7 @@ export const createDayNotesSlice = (set: SetState, get: GetState): DayNotesSlice
   },
 
   deleteDayNote: async (tripId, dayId, id) => {
-    const prev = get().dayNotes
+    const prev = get().dayNotes[String(dayId)] || []
     set(state => ({
       dayNotes: {
         ...state.dayNotes,
@@ -97,7 +98,9 @@ export const createDayNotesSlice = (set: SetState, get: GetState): DayNotesSlice
     try {
       await dayNoteRepo.delete(tripId, Number(dayId), id)
     } catch (err: unknown) {
-      set({ dayNotes: prev })
+      set(state => ({
+        dayNotes: { ...state.dayNotes, [String(dayId)]: putRowBack(state.dayNotes[String(dayId)] || [], prev, id) }
+      }))
       throw new Error(getApiErrorMessage(err, 'Error deleting note'))
     }
   },

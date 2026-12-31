@@ -1573,7 +1573,7 @@ export class JourneyDomainService {
     role: 'editor' | 'viewer',
   ): Promise<boolean> {
     if (!(await this.isOwner(journeyId, userId))) return false;
-    if (targetUserId === userId) return false;
+    if (targetUserId === userId || (role !== 'editor' && role !== 'viewer')) return false;
     try {
       // JG117 — R3's composite-PK upsert, Task 1's own pinned reference
       // (`JourneyContributorsRepository.upsertContributor`) — this task's
@@ -1593,10 +1593,9 @@ export class JourneyDomainService {
     role: 'editor' | 'viewer',
   ): Promise<boolean> {
     if (!(await this.isOwner(journeyId, userId))) return false;
-    // JG118 — Task 1's `updateRole`. R5's pre-existing gap is preserved, not
-    // fixed: nothing here (or in SQL) stops a caller from writing `role =
-    // 'owner'` through this path — only the TypeScript parameter type
-    // discourages it, and that boundary is bypassable from a raw HTTP body.
+    // JG118 — the owner keeps their row: as a viewer they could be removed from
+    // their own journey, and a second owner would be one no route can take off.
+    if (targetUserId === userId || (role !== 'editor' && role !== 'viewer')) return false;
     await this.contributorsRepo.updateRole(journeyId, targetUserId, role);
     await this.broadcastJourneyEvent(journeyId, 'journey:contributor:changed', { targetUserId, role });
     return true;

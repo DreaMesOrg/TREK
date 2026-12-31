@@ -88,6 +88,23 @@ describe('Collection cover upload', () => {
     expect(fs.existsSync(path.join(coversDir, diskName))).toBe(true);
   });
 
+  it('COLL-P01b — a cover for a list that is not theirs is refused and leaves no file behind', async () => {
+    const { user: owner } = createUser(testDb);
+    const { user: stranger } = createUser(testDb);
+    const collectionId = await createCollection(owner.id);
+    const stored = () => fs.readdirSync(coversDir, { recursive: true }).length;
+    fs.mkdirSync(coversDir, { recursive: true });
+    const before = stored();
+
+    const res = await request(app)
+      .post(`/api/addons/collections/${collectionId}/cover`)
+      .set('Cookie', authCookie(stranger.id))
+      .attach('cover', FIXTURE_IMG, 'cover.png');
+    expect(res.status).toBe(404);
+    // Neither the stored cover nor the spooled upload: nothing would ever sweep them.
+    expect(stored()).toBe(before);
+  });
+
   it('COLL-P02 — no file → 400 "No image uploaded"', async () => {
     const { user } = createUser(testDb);
     const collectionId = await createCollection(user.id);

@@ -189,6 +189,19 @@ describe('Tool: update_todo', () => {
     });
   });
 
+  it('clears the category when passed null, and refuses an assignee who is not on the trip', async () => {
+    const { user } = createUser(testDb);
+    const { user: stranger } = createUser(testDb);
+    const trip = createTrip(testDb, user.id);
+    const item = createTodoItem(testDb, trip.id, { name: 'Task', category: 'General' });
+    await withHarness(user.id, async (h) => {
+      const update = (args: Record<string, unknown>) =>
+        h.client.callTool({ name: 'update_todo', arguments: { tripId: trip.id, itemId: item.id, ...args } });
+      expect(parseToolResult(await update({ category: null }))).toMatchObject({ item: { category: null } });
+      expect((await update({ assigned_user_id: stranger.id })).isError).toBe(true);
+    });
+  });
+
   it('clears due_date when passed null', async () => {
     const { user } = createUser(testDb);
     const trip = createTrip(testDb, user.id);

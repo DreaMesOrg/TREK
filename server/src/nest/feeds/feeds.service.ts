@@ -2,7 +2,14 @@ import { Trips } from '../../db/entities/Trips.entity';
 import { Users } from '../../db/entities/Users.entity';
 import type { TripsRepository } from '../../db/repositories/Trips.repository';
 import type { UsersRepository } from '../../db/repositories/Users.repository';
-import { CalendarService, CALENDAR_HEADER, foldICS } from '../calendar/calendar.service';
+import {
+  CalendarService,
+  CALENDAR_HEADER,
+  escapeIcsText,
+  foldICS,
+  mergeTimezones,
+  type TripCalendar,
+} from '../calendar/calendar.service';
 import { InjectRepository } from '@mikro-orm/nestjs';
 import { Injectable } from '@nestjs/common';
 
@@ -128,27 +135,17 @@ export class FeedsService {
     // A membership WHERE on trips selects each row once, so owned + member trips don't dupe.
     const tripIds = await this.tripsRepo.listReachableActiveTrips(user.id, cutoff);
 
-    const esc = (s: string) =>
-      s.replaceAll('\\', '\\\\').replaceAll(';', '\\;').replaceAll(',', '\\,').replace(/\r?\n/g, '\\n');
-
     const calName = `${user.username} – All Trips`;
     let header = CALENDAR_HEADER;
-    header += `X-WR-CALNAME:${esc(calName)}\r\n`;
+    header += `X-WR-CALNAME:${escapeIcsText(calName)}\r\n`;
     header += FEED_REFRESH_HINTS;
 
-    // VTIMEZONE blocks are deduped by TZID across all trips and emitted once in
-    // the combined header, before any VEVENT, so per-trip TZID references still
-    // resolve (#1453). The parts come from the calendar itself now — this used
-    // to scan each finished document back apart line by line.
-    const zones = new Map<string, string>();
-    let events = '';
+    // One VTIMEZONE per TZID across all trips, emitted before any VEVENT so the
+    // per-trip TZID references still resolve (#1453).
+    const calendars: TripCalendar[] = [];
     for (const id of tripIds) {
       try {
-        const cal = await this.calendar.buildTripCalendar(id);
-        for (const [tzid, block] of cal.timezones) {
-          if (!zones.has(tzid)) zones.set(tzid, block);
-        }
-        events += cal.events.join('');
+        calendars.push(await this.calendar.buildTripCalendar(id));
       } catch {
         // skip failed trips
       }
@@ -157,7 +154,10 @@ export class FeedsService {
     // Only the body is folded. The header carries a user-chosen display name and
     // has never been folded here; folding it now would wrap X-WR-CALNAME for
     // anyone with a long username.
-    const combined = header + foldICS([...zones.values()].join('') + events) + 'END:VCALENDAR\r\n';
+    const combined =
+      header +
+      foldICS(mergeTimezones(calendars).join('') + calendars.flatMap((c) => c.events).join('')) +
+      'END:VCALENDAR\r\n';
     return { ics: combined, calName };
   }
 }

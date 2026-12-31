@@ -4,7 +4,7 @@ import { DomainError } from '../common/domain-error';
 import { requireTripWrite, type TripWriter } from '../common/trip-writer';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
-import { PackingService, isInvalidBagRef, type PackingVisibility } from './packing.service';
+import { PackingService, isInvalidBagRef, sharingIsOwnerOnly, type PackingVisibility } from './packing.service';
 import { Injectable } from '@nestjs/common';
 import type { TrekWsPayload } from '@trek/shared';
 
@@ -21,8 +21,6 @@ const itemNotFound = () => new DomainError(404, 'Item not found', { mcpMessage: 
 const bagNotFound = () => new DomainError(400, 'Bag not found', { mcpMessage: 'Bag not found.' });
 // The path named a bag that is not on this trip: 404, as every bag route answers it.
 const bagMissing = () => new DomainError(404, 'Bag not found', { mcpMessage: 'Bag not found.' });
-const ownerOnly = () =>
-  new DomainError(403, 'Only the owner can change sharing', { mcpMessage: 'Only the owner can change sharing.' });
 const templateMissing = () =>
   new DomainError(404, 'Template not found or empty', { mcpMessage: 'Template not found.' });
 
@@ -175,7 +173,7 @@ export class PackingWritesService {
     await this.gate(tripId, writer);
     const item = await this.packing.setItemSharing(tripId, itemId, writer.userId, visibility, recipientIds);
     if (!item) throw itemNotFound();
-    if ((item as { forbidden?: boolean }).forbidden) throw ownerOnly();
+    if ((item as { forbidden?: boolean }).forbidden) throw sharingIsOwnerOnly();
     // The viewer set just changed: off the whole room's screens first, then back
     // to whoever may see it now (owner and recipients, or the room for Common).
     writer.events.emit('packing:deleted', { itemId });

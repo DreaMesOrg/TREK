@@ -11,6 +11,7 @@ import { BudgetItems } from '../../../src/db/entities/BudgetItems.entity';
 import { CollabMessages } from '../../../src/db/entities/CollabMessages.entity';
 import { DayAccommodations } from '../../../src/db/entities/DayAccommodations.entity';
 import { DayAssignments } from '../../../src/db/entities/DayAssignments.entity';
+import { Days } from '../../../src/db/entities/Days.entity';
 import { PackingItems } from '../../../src/db/entities/PackingItems.entity';
 import { Places } from '../../../src/db/entities/Places.entity';
 import { ReservationDayPositions } from '../../../src/db/entities/ReservationDayPositions.entity';
@@ -463,6 +464,7 @@ describe('getSharedTripData', () => {
   it('SHARE-SVC-019b: travel and stays only keeps transport, hotels and the stay stops (#1712)', async () => {
     const { trip, token } = await seedSharedTrip({ share_travel_only: true });
     const day = createDay(testDb, trip.id);
+    await updateRows(t, Days, { id: day.id }, { notes: 'Museum at nine' });
     const museum = createPlace(testDb, trip.id, { name: 'Museum' });
     const hotel = createPlace(testDb, trip.id, { name: 'Hotel' });
     const stay = createDayAccommodation(testDb, trip.id, hotel.id, day.id, day.id);
@@ -477,6 +479,7 @@ describe('getSharedTripData', () => {
     expect(data.permissions.share_travel_only).toBe(true);
     expect(data.assignments[day.id].map((a: any) => a.place.name)).toEqual(['Hotel']);
     expect(data.dayNotes).toEqual({});
+    expect(JSON.stringify(data)).not.toContain('Museum');
     expect(data.places.map((p: any) => p.name)).toEqual(['Hotel']);
     expect(data.reservations.map((r: any) => r.type).sort()).toEqual(['flight', 'hotel']);
   });

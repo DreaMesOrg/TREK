@@ -52,6 +52,7 @@ const sampleCalendar = () => ({
   calName: 'Sample',
   filename: 'sample.ics',
   timezones: new Map<string, string>(),
+  zoneSpans: new Map(),
   events: [SAMPLE_EVENT],
 });
 // FeedsService injects CalendarService — the mock is a spy on the container
@@ -348,6 +349,7 @@ describe('Calendar-feed e2e (real auth guard + temp SQLite)', () => {
       calName: 'Zoned',
       filename: 'zoned.ics',
       timezones: new Map([['Europe/Paris', PARIS_VTIMEZONE]]),
+      zoneSpans: new Map(),
       events: [
         'BEGIN:VEVENT\r\nUID:trek-res-1@trek\r\nDTSTAMP:20260101T000000Z\r\n' +
           'DTSTART;TZID=Europe/Paris:20260602T090000\r\nSUMMARY:Flight\r\nEND:VEVENT\r\n',

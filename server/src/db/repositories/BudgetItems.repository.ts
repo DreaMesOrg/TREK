@@ -211,8 +211,8 @@ export class BudgetItemsRepository extends TrekRepository<BudgetItems> {
   /**
    * TP61 (`TripsService.copy`) — `INSERT INTO budget_items (trip_id,
    * category, name, total_price, persons, days, note, sort_order,
-   * reservation_id, currency, exchange_rate, expense_date, ticket_json,
-   * paid_by_user_id) VALUES (?×14)`, a distinct column set/order from
+   * reservation_id, place_id, currency, exchange_rate, expense_date,
+   * ticket_json, paid_by_user_id) VALUES (?×15)`, a distinct column set/order from
    * {@link create}'s — carries `paid_by_user_id` verbatim (§17, the "dead"
    * column survives a copy unexamined, matching legacy exactly).
    */
@@ -226,6 +226,7 @@ export class BudgetItemsRepository extends TrekRepository<BudgetItems> {
     note: string | null;
     sort_order: number | null;
     reservation_id: number | null;
+    place_id: number | null;
     currency: string | null;
     exchange_rate: number;
     expense_date: string | null;

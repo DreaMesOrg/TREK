@@ -1,17 +1,19 @@
 /**
  * People who left the trip keep their part of an expense (#2604).
- * BUDGET-SVC-DB-087 through 094, moved out of budget.service.db.test.ts.
+ * BUDGET-SVC-DB-087 through 094, moved out of budget.service.db.test.ts, and
+ * 095 through 097: a former member's payment, and one person named twice.
  *
  * Real in-memory SQLite over the container: BudgetService and TripMembersService
  * come out of TripMembersModule, so a member is removed from the trip the way the
  * app removes one, and the expense saves afterwards run the real roster filter.
  */
 import { BudgetItemMembers } from '../../../src/db/entities/BudgetItemMembers.entity';
+import { TripFiles } from '../../../src/db/entities/TripFiles.entity';
 import { BudgetService } from '../../../src/nest/budget/budget.service';
 import { TripMembersModule } from '../../../src/nest/trip-members/trip-members.module';
 import { TripMembersService } from '../../../src/nest/trip-members/trip-members.service';
 import { createSnapshotTestDb } from '../../helpers/db-mock';
-import { findRow } from '../../helpers/factories/rows';
+import { findRow, insertRow } from '../../helpers/factories/rows';
 import { addTripMember, makeTrip } from '../../helpers/factories/trips';
 import { makeUser } from '../../helpers/factories/users';
 import { createTestModule, type TestModule } from '../../helpers/test-module';
@@ -242,5 +244,82 @@ describe('someone who left the trip keeps their part of an expense (#2604)', () 
     expect(item.payers.map((p) => p.user_id)).toEqual([alice.id]);
     expect(item.members.map((m) => m.user_id)).toEqual([alice.id]);
     expect(item.total_price).toBe(20);
+  });
+
+  it('BUDGET-SVC-DB-095: a payment with someone who has left since can still be corrected', async () => {
+    const { alice, bob, carol, trip } = await tripWithFormerMember();
+    const paid = await budget.createSettlement(
+      trip.id,
+      { from_user_id: bob.id, to_user_id: alice.id, amount: 50 },
+      alice.id,
+    );
+    if (!paid) throw new Error('the payment was not recorded');
+    await membersSvc.removeMember(trip.id, bob.id, trip.user_id);
+
+    const fixed = await budget.updateSettlement(paid.id, trip.id, {
+      from_user_id: bob.id,
+      to_user_id: alice.id,
+      amount: 45,
+    });
+    expect(fixed).toMatchObject({ from_user_id: bob.id, to_user_id: alice.id, amount: 45 });
+
+    // Only this payment's own parties: a payment he had no part in still refuses him.
+    const other = await budget.createSettlement(
+      trip.id,
+      { from_user_id: carol.id, to_user_id: alice.id, amount: 5 },
+      alice.id,
+    );
+    expect(
+      await budget.updateSettlement(other?.id ?? 0, trip.id, {
+        from_user_id: bob.id,
+        to_user_id: alice.id,
+        amount: 5,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('the same person named twice on an expense', () => {
+  it('BUDGET-SVC-DB-096: their payments add up to one row, and the total is what the rows say', async () => {
+    const { user: alice } = await makeUser(orm());
+    const { user: bob } = await makeUser(orm());
+    const trip = await makeTrip(orm(), alice.id);
+    await addTripMember(orm(), trip.id, bob.id);
+    const payers = [
+      { user_id: alice.id, amount: 10.1 },
+      { user_id: bob.id, amount: 5 },
+      { user_id: alice.id, amount: 20.2 },
+    ];
+
+    const item = await budget.createBudgetItem(trip.id, { name: 'Taxi', payers, member_ids: [bob.id, bob.id] });
+    const amounts = (rows: { user_id: number; amount: number }[] | undefined) =>
+      Object.fromEntries((rows ?? []).map((p) => [p.user_id, p.amount]));
+    expect(amounts(item.payers)).toEqual({ [alice.id]: 30.3, [bob.id]: 5 });
+    expect(item.total_price).toBe(35.3);
+    expect(item.persons).toBe(1);
+
+    // Two rows that cancel out are nobody paying, as a single zero always was.
+    const cancelled = await budget.setItemPayers(item.id, trip.id, [
+      { user_id: alice.id, amount: 8 },
+      { user_id: alice.id, amount: -8 },
+      { user_id: bob.id, amount: 5 },
+    ]);
+    expect(amounts(cancelled?.payers)).toEqual({ [bob.id]: 5 });
+    expect(cancelled?.total_price).toBe(5);
+  });
+
+  it('BUDGET-SVC-DB-097: changing the payers answers with the receipts still on the expense', async () => {
+    const { user } = await makeUser(orm());
+    const trip = await makeTrip(orm(), user.id);
+    const fileId = await insertRow(orm(), TripFiles, {
+      trip: trip.id,
+      filename: 'receipt.pdf',
+      original_name: 'receipt.pdf',
+    });
+    const item = await budget.createBudgetItem(trip.id, { name: 'Taxi', receipt_file_ids: [fileId] });
+
+    // Clients replace their row with this answer, so a missing list read as "no receipts".
+    const paid = await budget.setItemPayers(item.id, trip.id, [{ user_id: user.id, amount: 12 }]);
+    expect(paid?.receipts?.map((r) => r.id)).toEqual([fileId]);
   });
 });

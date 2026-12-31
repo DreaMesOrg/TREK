@@ -507,8 +507,8 @@ export class PackingItemsRepository extends TrekRepository<PackingItems> {
    * sort_order, weight_grams, bag_id, is_private, owner_id, updated_at)
    * VALUES (?, ?, 0, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)` — a distinct
    * column set from {@link insertItem}/{@link insertFromTemplate}
-   * (`checked` is always 0; `quantity` takes its SQL default — 1, matching
-   * the legacy statement's own omission of it). MikroORM's own `insert()`,
+   * (`checked` is always 0; `quantity` comes along, so three pairs of socks
+   * stay three in the copy). MikroORM's own `insert()`,
    * same reason as {@link insertItem}'s docstring (a hand-set
    * `CURRENT_TIMESTAMP`, not a SQL-level column default). Restricted items
    * stay restricted, owned by the copier; recipient rows are not carried
@@ -520,6 +520,7 @@ export class PackingItemsRepository extends TrekRepository<PackingItems> {
     category: string | null;
     sort_order: number | null;
     weight_grams: number | null;
+    quantity: number;
     bag_id: number | null;
     is_private: number;
     owner_id: number | null;
@@ -532,6 +533,7 @@ export class PackingItemsRepository extends TrekRepository<PackingItems> {
       category: row.category,
       sort_order: row.sort_order,
       weight_grams: row.weight_grams,
+      quantity: row.quantity,
       bag: row.bag_id,
       is_private: row.is_private,
       owner: row.owner_id,

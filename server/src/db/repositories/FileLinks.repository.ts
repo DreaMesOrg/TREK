@@ -98,10 +98,23 @@ export class FileLinksRepository extends TrekRepository<FileLinks> {
       .execute();
   }
 
-  /** FL14 (`FilesService.updateFile`'s conditional clear) — `DELETE FROM file_links WHERE file_id = ? AND budget_item_id IS NOT NULL`. */
+  /**
+   * FL14 (`FilesService.updateFile`'s conditional clear). A row that also ties the
+   * file to a booking, a stop or a place only loses its expense, the rule
+   * `BudgetService.unlinkReceipts` follows; a row that was only the receipt goes.
+   */
   async clearBudgetLink(file_id: number): Promise<void> {
     await this.kysely<FileLinksKyselyDB>()
       .deleteFrom('file_links')
+      .where('file_id', '=', file_id)
+      .where('budget_item_id', 'is not', null)
+      .where('reservation_id', 'is', null)
+      .where('assignment_id', 'is', null)
+      .where('place_id', 'is', null)
+      .execute();
+    await this.kysely<FileLinksKyselyDB>()
+      .updateTable('file_links')
+      .set({ budget_item_id: null })
       .where('file_id', '=', file_id)
       .where('budget_item_id', 'is not', null)
       .execute();

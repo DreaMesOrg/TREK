@@ -7,6 +7,7 @@ import { CurrentUser } from '../auth-core/current-user.decorator';
 import { JwtAuthGuard } from '../auth-core/jwt-auth.guard';
 import { isDemoWriteBlocked, DEMO_WRITE_ERROR } from '../common/demo-write';
 import { PLACE_IMAGE_FILE_FILTER } from '../common/place-image-upload';
+import { SpoolCleanupInterceptor } from '../common/spool-cleanup.interceptor';
 import { CollectionGpxError } from '../place-import/place-import.types';
 import { placeImageUrl } from '../places/place-image';
 import { PlaceRatingDto } from '../places/places.dto';
@@ -90,6 +91,16 @@ export class CollectionsController {
     private readonly env: RuntimeEnvService,
     private readonly storage: StorageService,
   ) {}
+
+  /** Runs the write an upload was stored for, and drops the stored file again when it is refused. */
+  private async keepingUpload<T>(category: 'places' | 'covers', filename: string, write: () => Promise<T>): Promise<T> {
+    try {
+      return await write();
+    } catch (err) {
+      await this.storage.delete(category, filename).catch(() => undefined);
+      throw err;
+    }
+  }
 
   // ── Lists ─────────────────────────────────────────────────────────────────
   @Get()
@@ -226,7 +237,7 @@ export class CollectionsController {
 
   @Post('places/:pid/image')
   @HttpCode(200)
-  @UseInterceptors(FileInterceptor('image', { fileFilter: PLACE_IMAGE_FILE_FILTER }))
+  @UseInterceptors(FileInterceptor('image', { fileFilter: PLACE_IMAGE_FILE_FILTER }), SpoolCleanupInterceptor)
   async uploadPlaceImage(
     @CurrentUser() user: User,
     @Param('pid') pid: string,
@@ -240,7 +251,9 @@ export class CollectionsController {
     // Commit the spooled upload to its final storage location (atomic
     // same-volume rename) before the DB row references the final path.
     await this.storage.put('places', file.filename, { tmpPath: file.path });
-    return this.collections.setPlaceImage(user.id, Number(pid), placeImageUrl(file.filename), socketId);
+    return this.keepingUpload('places', file.filename, () =>
+      this.collections.setPlaceImage(user.id, Number(pid), placeImageUrl(file.filename), socketId),
+    );
   }
 
   @Delete('places/:pid')
@@ -457,7 +470,7 @@ export class CollectionsController {
   }
 
   @Post(':id/cover')
-  @UseInterceptors(FileInterceptor('cover', { fileFilter: COVER_FILE_FILTER }))
+  @UseInterceptors(FileInterceptor('cover', { fileFilter: COVER_FILE_FILTER }), SpoolCleanupInterceptor)
   async uploadCover(
     @CurrentUser() user: User,
     @Param('id') id: string,
@@ -472,7 +485,9 @@ export class CollectionsController {
     // same-volume rename) before the DB row references the final path.
     await this.storage.put('covers', file.filename, { tmpPath: file.path });
     const coverUrl = `/uploads/covers/${file.filename}`;
-    return this.collections.setCollectionCover(user.id, Number(id), coverUrl, socketId);
+    return this.keepingUpload('covers', file.filename, () =>
+      this.collections.setCollectionCover(user.id, Number(id), coverUrl, socketId),
+    );
   }
 
   /** Preview for the bulk trip import: the trip's places plus, per place, the same

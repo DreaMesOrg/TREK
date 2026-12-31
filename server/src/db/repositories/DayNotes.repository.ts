@@ -92,11 +92,8 @@ export class DayNotesRepository extends TrekRepository<DayNotes> {
 
   /**
    * TP71 (`trips.service.ts::copy`'s day-note INSERT) — `INSERT INTO
-   * day_notes (day_id, trip_id, text, time, icon, sort_order) VALUES (?, ?,
-   * ?, ?, ?, ?)`. A narrower column set than `createNote`'s (no `color` —
-   * the legacy copy statement never names that column, so it is left to
-   * its own nullable-with-no-default, i.e. `NULL`, the same way `createNote`'s
-   * own docstring describes an unnamed column). No read-back: the copy loop
+   * day_notes (day_id, trip_id, text, time, icon, sort_order, color) VALUES
+   * (?×7)`, the note's own color included. No read-back: the copy loop
    * discards the note's own id.
    */
   async insertNoteCopy(input: {
@@ -106,6 +103,7 @@ export class DayNotesRepository extends TrekRepository<DayNotes> {
     time: string | null;
     icon: string | null;
     sort_order: number | null;
+    color?: string | null;
   }): Promise<number> {
     return await this.insert({
       day: input.day_id,
@@ -114,6 +112,7 @@ export class DayNotesRepository extends TrekRepository<DayNotes> {
       time: input.time,
       icon: input.icon,
       sort_order: input.sort_order,
+      color: input.color ?? null,
     });
   }
 

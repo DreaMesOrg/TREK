@@ -8,6 +8,7 @@ import { avatarUrl } from '../common/avatarUrl';
 import { byCodeUnit } from '../common/compare';
 import type { User, BudgetItem, BudgetItemMember, BudgetItemPayer, BudgetItemReceipt } from '../../types';
 import { ExchangeRatesService } from './exchange-rates.service';
+import { mergePayers, uniqueMembers, type SettlementParties } from './budget-participants';
 import { UnitOfWork } from '../database/unit-of-work';
 import { BudgetItems } from '../../db/entities/BudgetItems.entity';
 import type { BudgetItemsRepository, BudgetItemRow } from '../../db/repositories/BudgetItems.repository';
@@ -201,8 +202,8 @@ export class BudgetService {
   private async writeItemPayers(itemId: number | string, known: ReadonlySet<number>, payers: { user_id: number; amount: number }[]) {
     await this.budgetItemPayersRepo.deleteForItem(itemId as number);
     const accepted: number[] = [];
-    for (const p of payers) {
-      if (!p.amount || !known.has(p.user_id)) continue;
+    for (const p of mergePayers(payers)) {
+      if (!known.has(p.user_id)) continue;
       await this.budgetItemPayersRepo.insertIgnore({ budget_item_id: itemId as number, user_id: p.user_id, amount: p.amount });
       accepted.push(p.amount);
     }
@@ -538,8 +539,8 @@ export class BudgetService {
 
       // A new expense has nobody on it yet, so only the trip's own people qualify.
       const known = data.payers || data.members || data.member_ids ? await this.allowedParticipantIds(tripId, null) : new Set<number>();
-      const members = data.members ? data.members.filter(m => known.has(m.user_id)) : undefined;
-      const memberIds = data.member_ids ? data.member_ids.filter(uid => known.has(uid)) : undefined;
+      const members = data.members ? uniqueMembers(data.members).filter(m => known.has(m.user_id)) : undefined;
+      const memberIds = data.member_ids ? [...new Set(data.member_ids)].filter(uid => known.has(uid)) : undefined;
 
       const { note, ticket } = splitLegacyTicketNote(data.note, data.ticket_json);
 
@@ -688,14 +689,14 @@ export class BudgetService {
       // The paid ticks carry over, as they do through updateMembers: the edit form
       // saves the whole split every time, and it used to clear every tick with it.
       if (data.members !== undefined) {
-        const members = data.members.filter(m => known.has(m.user_id));
+        const members = uniqueMembers(data.members).filter(m => known.has(m.user_id));
         await this.budgetItemMembersRepo.deleteForItem(id);
         for (const m of members) {
           await this.budgetItemMembersRepo.insertIgnore({ budget_item_id: id, user_id: m.user_id, paid: existingPaid.get(m.user_id) || 0, amount: m.amount !== undefined && m.amount !== null ? m.amount : null });
         }
         await this.budgetItemsRepo.setPersons(id, members.length || null);
       } else if (data.member_ids !== undefined) {
-        const memberIds = data.member_ids.filter(uid => known.has(uid));
+        const memberIds = [...new Set(data.member_ids)].filter(uid => known.has(uid));
         await this.budgetItemMembersRepo.deleteForItem(id);
         for (const uid of memberIds) {
           await this.budgetItemMembersRepo.insertIgnore({ budget_item_id: id, user_id: uid, paid: existingPaid.get(uid) || 0, amount: null });
@@ -743,11 +744,7 @@ export class BudgetService {
         }
       }
 
-      const updated = this.toBudgetItem((await this.budgetItemsRepo.findById(id))!);
-      updated.members = await this.loadItemMembers(id);
-      updated.payers = await this.loadItemPayers(id);
-      updated.receipts = await this.loadItemReceipts(id);
-      return updated;
+      return await this.getBudgetItem(id, tripId);
     });
   }
 
@@ -761,10 +758,8 @@ export class BudgetService {
       const item = await this.budgetItemsRepo.existsInTrip(id, tripId);
       if (!item) return null;
       await this.writeItemPayers(id, await this.allowedParticipantIds(tripId, id), payers);
-      const updated = this.toBudgetItem((await this.budgetItemsRepo.findById(id))!);
-      updated.members = await this.loadItemMembers(id);
-      updated.payers = await this.loadItemPayers(id);
-      return updated;
+      // Hydrated whole: every client replaces its row with this one, receipts included.
+      return await this.getBudgetItem(id, tripId);
     });
   }
 
@@ -885,7 +880,7 @@ export class BudgetService {
 
       await this.budgetItemMembersRepo.deleteForItem(id);
 
-      const memberIds = userIds.filter(uid => known.has(uid));
+      const memberIds = [...new Set(userIds)].filter(uid => known.has(uid));
       if (memberIds.length > 0) {
         for (const userId of memberIds) {
           await this.budgetItemMembersRepo.insertIgnore({ budget_item_id: id, user_id: userId, paid: existingPaid[userId] || 0 });
@@ -1488,11 +1483,13 @@ export class BudgetService {
    * either slot makes the row meaningless rather than merely wider. Refuse the
    * whole write. Returning null lands on the caller's existing "Settlement not
    * found" 404, which is also what keeps the endpoint from confirming whether
-   * an id it rejected exists at all.
+   * an id it rejected exists at all. `existing` is the payment being edited:
+   * its own parties stay allowed after leaving the trip, as an expense's do (#2604).
    */
-  private async settlementPartiesOnTrip(tripId: string | number, data: { from_user_id: number; to_user_id: number }): Promise<boolean> {
-    const roster = await this.tripMembersRepo.rosterUserIds(tripId);
-    return roster.has(data.from_user_id) && roster.has(data.to_user_id);
+  private async settlementPartiesOnTrip(tripId: string | number, data: SettlementParties, existing?: SettlementParties): Promise<boolean> {
+    const allowed = new Set(await this.tripMembersRepo.rosterUserIds(tripId));
+    if (existing) allowed.add(existing.from_user_id).add(existing.to_user_id);
+    return allowed.has(data.from_user_id) && allowed.has(data.to_user_id);
   }
 
   async createSettlement(tripId: string | number, data: { from_user_id: number; to_user_id: number; amount: number; currency?: string | null; settled_at?: string | null; note?: string | null; fallback_fx?: BudgetFallbackFx }, userId: number) {
@@ -1508,9 +1505,9 @@ export class BudgetService {
     // Pass the settlement's stored currency so an edit that doesn't change it keeps
     // the already-frozen rate (#1445) — otherwise a live-rate drift would re-open a
     // settled position on an unrelated edit.
-    if (!(await this.settlementPartiesOnTrip(tripId, data))) return null;
     const existing = await this.getSettlement(id, tripId);
-    await this.freezeForeignRate(tripId, data, undefined, existing?.currency ?? null);
+    if (!existing || !(await this.settlementPartiesOnTrip(tripId, data, existing))) return null;
+    await this.freezeForeignRate(tripId, data, undefined, existing.currency ?? null);
     return await this.applySettlementUpdate(id, tripId, data);
   }
 

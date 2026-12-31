@@ -129,7 +129,7 @@ export class TodoMcp {
       tripId: idSchema,
       itemId: idSchema,
       name: z.string().min(1).max(500).optional(),
-      category: z.string().max(100).optional(),
+      category: z.string().max(100).nullable().optional().describe('Set to null to file it under no category'),
       due_date: z
         .string()
         .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -165,7 +165,7 @@ export class TodoMcp {
       tripId: number;
       itemId: number;
       name?: string;
-      category?: string;
+      category?: string | null;
       due_date?: string | null;
       description?: string | null;
       assigned_user_id?: number | null;
@@ -177,6 +177,7 @@ export class TodoMcp {
     if (!(await this.guards.hasTripPermission('packing_edit', tripId, ctx.userId))) return permissionDenied();
     // Build bodyKeys to signal which nullable fields were explicitly provided
     const bodyKeys: string[] = [];
+    if (category !== undefined) bodyKeys.push('category');
     if (due_date !== undefined) bodyKeys.push('due_date');
     if (description !== undefined) bodyKeys.push('description');
     if (assigned_user_id !== undefined) bodyKeys.push('assigned_user_id');

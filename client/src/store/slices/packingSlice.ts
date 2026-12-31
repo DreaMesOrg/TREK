@@ -6,6 +6,7 @@ import type { PackingItem } from '../../types'
 import { getApiErrorMessage } from '../../types'
 import { notify } from '../notify'
 import { resolvePackedState } from '@trek/shared'
+import { putOrderBack, putRowBack } from './rollback'
 
 type SetState = StoreApi<TripStoreState>['setState']
 type GetState = StoreApi<TripStoreState>['getState']
@@ -54,7 +55,7 @@ export const createPackingSlice = (set: SetState, get: GetState): PackingSlice =
     try {
       await packingRepo.delete(tripId, id)
     } catch (err: unknown) {
-      set({ packingItems: prev })
+      set(state => ({ packingItems: putRowBack(state.packingItems, prev, id) }))
       throw new Error(getApiErrorMessage(err, 'Error deleting item'))
     }
   },
@@ -116,7 +117,7 @@ export const createPackingSlice = (set: SetState, get: GetState): PackingSlice =
     try {
       await packingApi.reorder(tripId, orderedIds)
     } catch (err: unknown) {
-      set({ packingItems: prev })
+      set(state => ({ packingItems: putOrderBack(state.packingItems, prev, 'sort_order') }))
       notify(getApiErrorMessage(err, 'Error reordering items'), 'error')
     }
   },

@@ -846,6 +846,18 @@ describe('JourneyController', () => {
     ).toEqual({ success: true });
   });
 
+  it('contributor routes answer 400 for a role that is neither editor nor viewer', async () => {
+    const addContributor = vi.fn();
+    const updateContributorRole = vi.fn();
+    const c = ctl(svc({ addContributor, updateContributorRole } as Partial<JourneyService>));
+    const refused = { status: 400, body: { error: 'role must be editor or viewer' } };
+    expect(await thrownAsync(() => c.addContributor(user, '9', { user_id: 2, role: 'owner' }))).toEqual(refused);
+    expect(await thrownAsync(() => c.updateContributor(user, '9', '2', { role: 'owner' }))).toEqual(refused);
+    expect(await thrownAsync(() => c.updateContributor(user, '9', '2', {}))).toEqual(refused);
+    expect(addContributor).not.toHaveBeenCalled();
+    expect(updateContributorRole).not.toHaveBeenCalled();
+  });
+
   it('addContributor defaults the role to viewer when omitted', async () => {
     const addContributor = vi.fn().mockReturnValue(true);
     await ctl(svc({ addContributor } as Partial<JourneyService>)).addContributor(user, '9', { user_id: 2 });

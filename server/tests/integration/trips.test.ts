@@ -1302,6 +1302,23 @@ describe('Trip cover upload parity', () => {
     expect(fsMod.existsSync(pathMod.join(coversDir, diskName))).toBe(true);
   });
 
+  it('TRIP-P01b — a refused cover upload leaves nothing on disk', async () => {
+    const { user: owner } = createUser(testDb);
+    const { user: stranger } = createUser(testDb);
+    const trip = createTrip(testDb, owner.id);
+    // The spool directory sits inside the category's own, so one listing sees both.
+    fsMod.mkdirSync(coversDir, { recursive: true });
+    const stored = () => fsMod.readdirSync(pathMod.dirname(coversDir), { recursive: true }).map(String).sort();
+    const before = stored();
+
+    const res = await request(app)
+      .post(`/api/trips/${trip.id}/cover`)
+      .set('Cookie', authCookie(stranger.id))
+      .attach('cover', FIXTURE_IMG, 'cover.png');
+    expect(res.status).toBe(404);
+    expect(stored()).toEqual(before);
+  });
+
   it('TRIP-P02 — re-upload hands the previous cover to the release queue, which removes it once no undo can need it', async () => {
     const { user } = createUser(testDb);
     const trip = createTrip(testDb, user.id);

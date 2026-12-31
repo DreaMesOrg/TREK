@@ -509,7 +509,8 @@ describe('PackingController (parity with the legacy /api/trips/:tripId/packing r
       const svc = makeService({ removeContributor, broadcast } as Partial<PackingService>);
       await new PackingController(svc).removeContributor(user, '5', '9', '2', 'sock');
       // Plan 4 Task 8b (U6) — :id/:userId are now parsed ONCE at the controller gate (toRowId).
-      expect(removeContributor).toHaveBeenCalledWith('5', 9, 2);
+      // The caller goes along: what they may see and drop is checked for them, not for :userId.
+      expect(removeContributor).toHaveBeenCalledWith('5', 9, 2, user.id);
       expect(broadcast).toHaveBeenCalledWith('5', 'packing:updated', { item }, 'sock');
     });
 
@@ -769,13 +770,13 @@ describe('PackingController (parity with the legacy /api/trips/:tripId/packing r
       expect(getCategoryAssignees).toHaveBeenCalledWith('5');
     });
 
-    it('decodes the URI-encoded category name before forwarding', async () => {
+    it('forwards the category as the router decoded it, a literal % included', async () => {
       const updateCategoryAssignees = vi.fn().mockReturnValue([]);
       const broadcast = vi.fn();
       const notifyTagged = vi.fn();
       const svc = makeService({ updateCategoryAssignees, broadcast, notifyTagged } as Partial<PackingService>);
-      await new PackingController(svc).updateCategoryAssignees(user, '5', 'Toys%20%26%20Games', { user_ids: [2] });
-      expect(updateCategoryAssignees).toHaveBeenCalledWith('5', 'Toys & Games', [2]);
+      await new PackingController(svc).updateCategoryAssignees(user, '5', '100% cotton', { user_ids: [2] });
+      expect(updateCategoryAssignees).toHaveBeenCalledWith('5', '100% cotton', [2]);
     });
 
     it('updates assignees, broadcasts and fires the tag notification', async () => {

@@ -153,6 +153,15 @@ const VIDEO_FILE_FILTER: Options['fileFilter'] = (_req, file, cb) => {
 };
 
 /**
+ * The role a contributor may be given. The body is read loosely, so without this
+ * any text was stored, `owner` among it, which no later route can take back.
+ */
+function contributorRole(role: unknown): 'editor' | 'viewer' {
+  if (role === 'editor' || role === 'viewer') return role;
+  throw new HttpException({ error: 'role must be editor or viewer' }, 400);
+}
+
+/**
  * /api/journeys — cross-trip travel narrative (journeys, entries, photo gallery
  * + provider mirroring, contributors, preferences, share links).
  *
@@ -787,7 +796,7 @@ export class JourneyController {
     if (!body.user_id) {
       throw new HttpException({ error: 'user_id required' }, 400);
     }
-    if (!(await this.journey.addContributor(Number(id), user.id, Number(body.user_id), (body.role as 'editor' | 'viewer') || 'viewer'))) {
+    if (!(await this.journey.addContributor(Number(id), user.id, Number(body.user_id), contributorRole(body.role || 'viewer')))) {
       throw new HttpException({ error: 'Not allowed' }, 403);
     }
     return { success: true };
@@ -796,7 +805,7 @@ export class JourneyController {
   @Patch(':id/contributors/:userId')
   @ResponseContract(successResponseSchema)
   async updateContributor(@CurrentUser() user: User, @Param('id') id: string, @Param('userId') userId: string, @Body() body: JourneyContributorUpdateDto) {
-    if (!(await this.journey.updateContributorRole(Number(id), user.id, Number(userId), body.role as 'editor' | 'viewer'))) {
+    if (!(await this.journey.updateContributorRole(Number(id), user.id, Number(userId), contributorRole(body.role)))) {
       throw new HttpException({ error: 'Not allowed' }, 403);
     }
     return { success: true };
