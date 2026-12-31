@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'おかえりなさい',
   'login.signingIn': 'サインイン中…',
   'login.signIn': 'サインイン',
+  'login.showPassword': 'パスワードを表示',
   'login.createAdmin': '管理者アカウントを作成',
   'login.createAdminHint': 'TREKの最初の管理者アカウントを設定します。',
   'login.setNewPassword': '新しいパスワードを設定',

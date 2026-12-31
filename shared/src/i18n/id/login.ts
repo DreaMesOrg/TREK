@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Selamat datang kembali',
   'login.signingIn': 'Sedang masuk…',
   'login.signIn': 'Masuk',
+  'login.showPassword': 'Tampilkan kata sandi',
   'login.createAdmin': 'Buat Akun Admin',
   'login.createAdminHint': 'Siapkan akun admin pertama untuk TREK.',
   'login.setNewPassword': 'Atur Kata Sandi Baru',

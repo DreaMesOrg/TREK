@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Chào mừng trở lại',
   'login.signingIn': 'Đang đăng nhập…',
   'login.signIn': 'Đăng nhập',
+  'login.showPassword': 'Hiện mật khẩu',
   'login.createAdmin': 'Tạo tài khoản quản trị',
   'login.createAdminHint': 'Thiết lập tài khoản quản trị đầu tiên cho TREK.',
   'login.setNewPassword': 'Đặt mật khẩu mới',

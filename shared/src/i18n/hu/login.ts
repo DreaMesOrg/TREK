@@ -9,6 +9,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Üdv újra',
   'login.signingIn': 'Bejelentkezés…',
   'login.signIn': 'Bejelentkezés',
+  'login.showPassword': 'Jelszó megjelenítése',
   'login.createAdmin': 'Admin fiók létrehozása',
   'login.createAdminHint': 'Hozd létre az első admin fiókot a TREK-hez.',
   'login.setNewPassword': 'Új jelszó beállítása',

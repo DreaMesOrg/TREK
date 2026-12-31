@@ -50,7 +50,8 @@ const SystemNoticeHost = lazyWithRetry(() => import('./components/SystemNotices/
 const HelpPanel = lazyWithRetry(() => import('./components/Help/HelpPanel'))
 // Only protected routes need the navigation and its full plugin icon catalog.
 // Keep the mobile styles eager for the route fallback and public screens.
-const MobileShell = lazyWithRetry(() => import('./mobile/MobileShell'))
+const loadMobileShell = () => import('./mobile/MobileShell')
+const MobileShell = lazyWithRetry(loadMobileShell)
 
 // Every page below loads on demand. The entry chunk used to carry all twenty of
 // them eagerly, so opening /dashboard also paid for the planner, the journal, the
@@ -320,6 +321,22 @@ function RouteFallback() {
   )
 }
 
+/** The notices and the help center: chunks of their own, fetched once somebody is signed in. */
+function SessionWidgets() {
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated)
+  if (!isAuthenticated) return null
+  return (
+    <>
+      <ErrorBoundary boundaryId="widget:system-notice" fallback={null}>
+        <Suspense fallback={null}><SystemNoticeHost /></Suspense>
+      </ErrorBoundary>
+      <ErrorBoundary boundaryId="widget:help-panel" fallback={null}>
+        <Suspense fallback={null}><HelpPanel /></Suspense>
+      </ErrorBoundary>
+    </>
+  )
+}
+
 export default function App() {
   const { loadUser, isAuthenticated, demoMode, setManaged, setDemoMode, setDevMode, setIsPrerelease, setAppVersion, setHasMapsKey, setHasAmapKey, setPlacesProvider, setServerTimezone, setAppRequireMfa, setTripRemindersEnabled, setPlacesPhotosEnabled, setPlacesAutocompleteEnabled, setPlacesDetailsEnabled, setPlacesEnrichEnabled, setPlaceShadowEnabled } = useAuthStore()
   const { loadSettings } = useSettingsStore()
@@ -389,6 +406,10 @@ export default function App() {
 
   useEffect(() => {
     if (isAuthenticated) {
+      // Fetched while the sign-in still plays its takeoff, so the first page does
+      // not wait for the shell. allSettled, since a failure here is the render's to
+      // retry and report.
+      void Promise.allSettled([loadMobileShell()])
       loadSettings()
       loadAddons()
       loadPlugins()
@@ -445,16 +466,7 @@ export default function App() {
 
   return (
     <TranslationProvider>
-      {!hideAuthedWidgets && isAuthenticated && (
-        <ErrorBoundary boundaryId="widget:system-notice" fallback={null}>
-          <Suspense fallback={null}><SystemNoticeHost /></Suspense>
-        </ErrorBoundary>
-      )}
-      {!hideAuthedWidgets && isAuthenticated && (
-        <ErrorBoundary boundaryId="widget:help-panel" fallback={null}>
-          <Suspense fallback={null}><HelpPanel /></Suspense>
-        </ErrorBoundary>
-      )}
+      {!hideAuthedWidgets && <SessionWidgets />}
       <ErrorBoundary boundaryId="widget:toast" fallback={null}><ToastContainer /></ErrorBoundary>
       {!hideAuthedWidgets && <ErrorBoundary boundaryId="widget:background-tasks" fallback={null}><BackgroundTasksWidget /></ErrorBoundary>}
       {!hideAuthedWidgets && (isPhone ? <MSaveToCollectionSheet /> : <SaveToCollectionModal />)}

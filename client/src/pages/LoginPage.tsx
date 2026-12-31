@@ -1,7 +1,5 @@
 import {
   ChevronDown,
-  Eye,
-  EyeOff,
   Fingerprint,
   Globe,
   KeyRound,
@@ -16,24 +14,11 @@ import React from 'react';
 import ToggleSwitch from '../components/Settings/ToggleSwitch';
 import { SUPPORTED_LANGUAGES, useTranslation } from '../i18n';
 import { IDP_LOGIN_URL, useLogin } from './login/useLogin';
+import DesktopWorld, { PANEL_QUERY } from './login/DesktopWorld';
 import LoginWorld from './login/LoginWorld';
 import NativeServerLink from './login/NativeServerLink';
+import PasswordToggle from './login/PasswordToggle';
 import PasswordChecklist from '../components/shared/PasswordChecklist';
-
-// CSS alone would leave the hidden canvas drawing routes on every frame.
-const PANEL_QUERY = '(min-width: 1024px)';
-
-function DesktopWorld() {
-  const [visible, setVisible] = React.useState(() => window.matchMedia(PANEL_QUERY).matches);
-  React.useEffect(() => {
-    const panel = window.matchMedia(PANEL_QUERY);
-    const update = () => setVisible(panel.matches);
-    update();
-    panel.addEventListener('change', update);
-    return () => panel.removeEventListener('change', update);
-  }, []);
-  return visible ? <LoginWorld /> : null;
-}
 
 /** Fixed so the sky does not reshuffle on every render. */
 const STARFIELD = [
@@ -957,48 +942,7 @@ export default function LoginPage(): React.ReactElement {
                           onFocus={(e: React.FocusEvent<HTMLInputElement>) => (e.target.style.borderColor = '#111827')}
                           onBlur={(e: React.FocusEvent<HTMLInputElement>) => (e.target.style.borderColor = '#e5e7eb')}
                         />
-                        <button
-                          type="button"
-                          aria-label="Show password"
-                          aria-pressed={showPassword}
-                          onClick={() => setShowPassword((v) => !v)}
-                          style={{
-                            position: 'absolute',
-                            insetInlineEnd: 12,
-                            top: '50%',
-                            transform: 'translateY(-50%)',
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            padding: 2,
-                            color: '#596273',
-                            width: 32,
-                            height: 32,
-                          }}
-                        >
-                          <Eye
-                            size={16}
-                            style={{
-                              position: 'absolute',
-                              inset: 8,
-                              opacity: showPassword ? 0 : 1,
-                              transform: showPassword ? 'scale(0.7) rotate(-20deg)' : 'scale(1) rotate(0)',
-                              transition:
-                                'opacity 180ms cubic-bezier(0.23,1,0.32,1), transform 180ms cubic-bezier(0.23,1,0.32,1)',
-                            }}
-                          />
-                          <EyeOff
-                            size={16}
-                            style={{
-                              position: 'absolute',
-                              inset: 8,
-                              opacity: showPassword ? 1 : 0,
-                              transform: showPassword ? 'scale(1) rotate(0)' : 'scale(0.7) rotate(20deg)',
-                              transition:
-                                'opacity 180ms cubic-bezier(0.23,1,0.32,1), transform 180ms cubic-bezier(0.23,1,0.32,1)',
-                            }}
-                          />
-                        </button>
+                        <PasswordToggle shown={showPassword} onToggle={() => setShowPassword((v) => !v)} style={{ color: '#596273' }} />
                       </div>
                       {mode === 'register' && !passwordChangeStep && <PasswordChecklist password={password} className="mt-2" tone="light" />}
                       {mode === 'login' && (

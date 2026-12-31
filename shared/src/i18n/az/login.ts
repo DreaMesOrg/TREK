@@ -9,6 +9,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Yenidən xoş gəlmisiniz',
   'login.signingIn': 'Daxil olunur…',
   'login.signIn': 'Daxil ol',
+  'login.showPassword': 'Şifrəni göstər',
   'login.createAdmin': 'Administrator hesabı yarat',
   'login.createAdminHint': 'TREK üçün ilk administrator hesabını yaradın.',
   'login.setNewPassword': 'Yeni parol təyin et',

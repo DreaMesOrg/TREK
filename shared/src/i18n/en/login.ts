@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Welcome back',
   'login.signingIn': 'Signing in…',
   'login.signIn': 'Sign In',
+  'login.showPassword': 'Show password',
   'login.createAdmin': 'Create Admin Account',
   'login.createAdminHint': 'Set up the first admin account for TREK.',
   'login.setNewPassword': 'Set New Password',

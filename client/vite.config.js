@@ -3,6 +3,7 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { visualizer } from 'rollup-plugin-visualizer';
 import { rtlTextAlias, plyrSpriteAlias } from './rtlTextAlias.js';
+import { sharedModulesAlias } from './sharedModulesAlias.js';
 import { withoutRuntimeFonts } from './bookFontPrecache.js';
 import { readFileSync } from 'node:fs';
 
@@ -21,7 +22,7 @@ const UI_VERSION = BUILD_VERSION ?? JSON.parse(readFileSync(new URL('./package.j
 const DEV_PORT = Number(process.env.TREK_DEV_PORT) || 5173;
 const API_TARGET = process.env.TREK_DEV_API || 'http://localhost:3001';
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   define: { __TREK_UI_VERSION__: JSON.stringify(UI_VERSION) },
   plugins: [
     react(),
@@ -301,7 +302,7 @@ export default defineConfig(({ mode }) => ({
       },
     }),
   ].filter(Boolean),
-  resolve: { alias: [rtlTextAlias, plyrSpriteAlias] },
+  resolve: { alias: [rtlTextAlias, plyrSpriteAlias, ...(command === 'build' ? sharedModulesAlias : [])] },
   build: {
     // Pin the output level instead of inheriting whatever the current Vite default
     // is, so a toolchain bump can't silently change which browsers still work.

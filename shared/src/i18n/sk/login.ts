@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': 'Vitajte späť',
   'login.signingIn': 'Prihlasovanie…',
   'login.signIn': 'Prihlásiť sa',
+  'login.showPassword': 'Zobraziť heslo',
   'login.createAdmin': 'Vytvoriť účet administrátora',
   'login.createAdminHint': 'Nastavte prvý administrátorský účet pre TREK.',
   'login.setNewPassword': 'Nastaviť nové heslo',

@@ -8,6 +8,7 @@ const login: TranslationStrings = {
   'login.subtitle': '다시 오신 것을 환영합니다',
   'login.signingIn': '로그인 중…',
   'login.signIn': '로그인',
+  'login.showPassword': '비밀번호 표시',
   'login.createAdmin': '관리자 계정 만들기',
   'login.createAdminHint': 'TREK의 첫 번째 관리자 계정을 설정하세요.',
   'login.setNewPassword': '새 비밀번호 설정',
