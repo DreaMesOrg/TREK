@@ -1178,25 +1178,25 @@ describe('addContributor / updateContributorRole / removeContributor', () => {
     expect(result).toBe(false);
   });
 
-  // JG118 (task-5-review.md, user decision: pin, do NOT fix) — a PRE-EXISTING
-  // hole preserved on purpose (also present at legacy base): nothing here or
-  // in SQL stops the owner from writing `role = 'owner'` through this path —
-  // only the TypeScript parameter type discourages it, and that boundary is
-  // bypassable from a raw HTTP/MCP body. The hardening line (refuse unless
-  // `role === 'editor' || role === 'viewer'`) goes in the report FOR THE
-  // USER; this test pins today's behaviour so a future fix is a deliberate
-  // change, not a silent one.
-  it('JOURNEY-SVC-JG118-PIN: updateContributorRole still accepts role "owner" through the typed path (pre-existing, not fixed by this wave)', async () => {
+  it('JOURNEY-SVC-JG118: a contributor is an editor or a viewer, and the owner keeps their own row', async () => {
     const { user: owner } = createUser(testDb);
     const { user: target } = createUser(testDb);
+    const { user: newcomer } = createUser(testDb);
     const journey = createJourney(testDb, owner.id);
     addJourneyContributor(testDb, journey.id, target.id, 'editor');
+    const asRole = (role: string) => role as unknown as 'editor' | 'viewer';
+    const roleOf = async (userId: number) =>
+      (await pickOne(JourneyContributors, { journey: journey.id, user: userId }, ['role']) as { role: string } | undefined)?.role;
 
-    const result = await svc.updateContributorRole(journey.id, owner.id, target.id, 'owner' as unknown as 'editor' | 'viewer');
+    // The REST body reaches this untyped, and nobody could take a second owner off again.
+    expect(await svc.updateContributorRole(journey.id, owner.id, target.id, asRole('owner'))).toBe(false);
+    expect(await svc.addContributor(journey.id, owner.id, newcomer.id, asRole('owner'))).toBe(false);
+    expect(await roleOf(target.id)).toBe('editor');
+    expect(await roleOf(newcomer.id)).toBeUndefined();
 
-    expect(result).toBe(true);
-    const row = await pickOne(JourneyContributors, { journey: journey.id, user: target.id }, ['role']) as { role: string };
-    expect(row.role).toBe('owner');
+    // As a viewer the owner could be removed from their own journey.
+    expect(await svc.updateContributorRole(journey.id, owner.id, owner.id, 'viewer')).toBe(false);
+    expect(await roleOf(owner.id)).toBe('owner');
   });
 
   it('JOURNEY-SVC-050: owner can remove contributor', async () => {
